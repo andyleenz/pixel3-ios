@@ -2509,5 +2509,20 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
   is already up with `bluewifi=6 bluewifi_step=4`): 0 CommCenter crashes in 10 min, Wi-Fi scans, no panic.
   Candidate for the default boot.
 - Separate: `lskdd` (com.apple.lskdd, `ThrottleInterval 0`) is relaunched ~56 times a minute from ~7 min after
-  boot, for hours (ff1: 5,440); launchd ~32 % of a core (cc10). Earlier lock-screen boots ended before 7 min.
+  boot, for hours (ff1: 5,440); launchd ~32 % of a core (cc10). Earlier lock-screen boots ended before 7 min.- lskdd segfaults at launch, also run by hand (ls2: null read in its obfuscated code right after an indirect call;
+  it links MobileActivation, likely wants activation/SEP state). Removed: `lskdd` in iosroot-tweaks.py's DENY, and its
+  job taken out of `work/test/launchd-tid.plist` (the daily boot's launchd.plist; backup `.bak-lskdd`). ls3: never launched.
+- ls3 (`bluecell=1`, no lskdd): vmd at a full core ("burning CPU" after 3 min; also in cc10, never without the bridge)
+  and launchd 29 %. vmd is Visual Voicemail: with CommCenter alive and no SIM it spins. Removed too (`voicemail` in
+  DENY; put back with cellular).
+- 11 min after boot, screen off, three 10 s `blueps` samples, all processes together:
+
+| Boot | CPU, % of one core | CommCenter crashes | Notes |
+|---|---|---|---|
+| ls3: `bluecell=1`, no lskdd | 146 (one sample) | 0 | vmd 100 %, launchd 29 % |
+| ls4: no bridge, no lskdd | 103 (one sample) | 43 | kernel_task 93 % in that sample |
+| ls5: `bluecell=1`, no lskdd, no vmd | 16-21 | 0 | top: kernel_task 6 %, SpringBoard 2 % |
+
+- Next: `bluecell=1` into the daily boot once a Wi-Fi join and Safari are checked with it (needs the phone unlocked:
+  known networks are unavailable before the first unlock), and the screen still locks by itself.
 

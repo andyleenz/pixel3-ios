@@ -70,7 +70,12 @@ DENY = ('watchdog', 'CommCenter', 'wifi', 'WiFi', 'bluetooth', 'BTServer', 'loca
         'syncdefaultsd', 'photoanalysisd', 'avconferenced',
         # FairPlay needs the Secure Enclave: fairplayd restarts forever, and checkpointd's call
         # to it never returns, which hangs Photos (and anything else that asks checkpointd).
-        'fairplayd')
+        'fairplayd',
+        # lskdd (Apple key services, obfuscated) segfaults at launch here (null read, ls2); with ThrottleInterval 0
+        # launchd relaunched it ~56 times a minute from ~7 min after boot: ~32 % of a core in launchd.
+        'lskdd',
+        # Visual Voicemail: with the cellular bridge up (bluecell=1) and no SIM, vmd burns a core (ls3). Put back with cellular.
+        'voicemail')
 
 # Jobs kept although a DENY word is in their label. CommCenter in its no-baseband
 # form (the job Wi-Fi-only iPads run; launchd loads it when the device tree has
