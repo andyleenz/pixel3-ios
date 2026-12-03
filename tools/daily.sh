@@ -7,7 +7,7 @@ set -u
 cd "${0:A:h}/.."
 name=${1:?usage: tools/daily.sh NAME [BOOTARG...]}; shift
 pkill -f tools/usb-live.py
-caffeinate -i -t 7200 &
+caffeinate -i -t 7200 > /dev/null 2>&1 &
 tools/phonetest.sh --name "$name" \
 	--push work/test/inputs/bluemetal.procs:/usr/local/etc/bluemetal.procs \
 	--push work/test/launchd-tid.plist:/System/Library/xpc/launchd.plist \

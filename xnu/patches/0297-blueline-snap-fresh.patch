@@ -1,0 +1,40 @@
+--- a/bsd/dev/sweet_ufs.c
++++ b/bsd/dev/sweet_ufs.c
+@@ -1652,6 +1652,17 @@
+ 
+ extern int blue_fb_snapinfo(uintptr_t *pixels, uint32_t *w, uint32_t *h, uint32_t *stride);
+ extern int blue_dpu_snapinfo(uintptr_t *kva, uint32_t *w, uint32_t *h, uint32_t *bpr, int32_t *fit_x, int32_t *fit_w);
++extern void FlushPoC_DcacheRegion(vm_offset_t va, size_t length);
++/*
++ * 0297: the flipped buffer is GPU-written; read through the kernel's cached mapping, lines left in the CPU cache by
++ * an earlier snap of the same buffer came back instead of what the GPU drew since (the lock-screen clock "missing"
++ * in a fixed rotation of wakes, lc9). Clean + invalidate the rows first.
++ */
++static void
++bluesnap_flipped_fresh(uintptr_t kva, uint32_t bpr, uint32_t h)
++{
++	FlushPoC_DcacheRegion((vm_offset_t)kva, (size_t)bpr * h);
++}
+ extern void blue_dpu_snap_rows(uint32_t lh, int32_t *y0, int32_t *rows);
+ extern int blue_dpu_snapinfo_under(uintptr_t *kva, uint32_t *bpr, uint32_t *sy, uint32_t *sh, uint32_t *dy);
+ extern void FlushPoC_DcacheRegion(vm_offset_t va, size_t length);
+@@ -1853,6 +1864,9 @@
+ 	uint32_t fw, fh, fbpr;
+ 	int32_t fit_x, fit_w;
+ 	bool flipped = blue_dpu_snapinfo(&fpx, &fw, &fh, &fbpr, &fit_x, &fit_w) != 0;	/* 0155 */
++	if (flipped) {
++		bluesnap_flipped_fresh(fpx, fbpr, fh);  /* 0297 */
++	}
+ 	uint32_t bytes = flipped ? bluesnap_convert_flipped(fpx, fw, fh, fbpr, fit_x, fit_w, w, h, &ow, &oh) :
+ 	    bluesnap_convert(px, w, h, stride, &ow, &oh);
+ 	uint32_t conv_ms = blue_abs_to_ms(mach_absolute_time() - t);
+@@ -2042,6 +2056,9 @@
+ 	}
+ 	blue_when_now(&ms, &sb_ms);
+ 	bool flipped = blue_dpu_snapinfo(&fpx, &fw, &fh, &fbpr, &fit_x, &fit_w) != 0;
++	if (flipped) {
++		bluesnap_flipped_fresh(fpx, fbpr, fh);  /* 0297 */
++	}
+ 	uint32_t bytes = flipped ? bluesnap_convert_flipped(fpx, fw, fh, fbpr, fit_x, fit_w, w, h, &ow, &oh) :
+ 	    bluesnap_convert(px, w, h, stride, &ow, &oh);
+ 	struct bluesnap_header hd = {

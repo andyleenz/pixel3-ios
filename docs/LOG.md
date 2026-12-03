@@ -2463,3 +2463,16 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
 - lc5 (one boot): 6 wakes with no logging, clock in 5 of 5 lit; then SpringBoard `oslog --debug` streaming (the
   logger outlived phase C too), clock in 5 of 10. Load on SpringBoard raises the failure rate (with lc4's 9 of 9);
   a race in SpringBoard's wake, or between it and backboardd, rather than wrong pixels. Root cause still open.
+- lc6-lc8 (SpringBoard `oslog --debug` as load, 14 wakes each): clock in 5, 4, 4. `tools/wakediff.py`: no
+  SpringBoard message separates good from bad wakes (none differs by 60 % or more).
+- lc7/lc8 traces (`gltrace_place=190,380,930,600`, console stamped with Mac time, `usb-live.py --stamp`): the
+  clock is drawn in bad wakes too. Its digits are a 640x358 A8 mask (copied, ~55k non-zero bytes at every fill)
+  drawn by program 44 at full opacity (colour 1,1,1,1, no opacity uniform) into the date/clock/widget offscreen,
+  which is composited into the display buffers (textures 1, 27, 34 in turn). Settled frames redraw only a small
+  gradient area, so what stays on screen is what each display buffer last got.
+- Chlorophyll-style Mesa causes, under the same load: `glfetch=0` (lc9) 4 of 14, `FD_MESA_DEBUG=sysmem` (lc11)
+  4 of 14, `FD_MESA_DEBUG=inorder` (lc10) breaks everything. Not framebuffer fetch, GMEM or batch reordering.
+- lc9's clock came every 4th wake (1, 5, 9, 13). Suspect: bluesnap reading the GPU-written buffer through a
+  cached mapping. 0297 cleans + invalidates the flipped buffer before a snap (kept: it is needed for a correct
+  snap). lc12 on 0297: 6 of 14. The snaps were right; the clock is missing from the buffer.
+- Tooling: `daily.sh` started caffeinate with the caller's stdout (a `| grep` waited 2 h for it).
