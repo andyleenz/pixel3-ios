@@ -91,7 +91,7 @@
  * to write down (twelve by default); glcensus=1 keeps count of the draws CoreAnimation makes with no
  * program and of the functions it asks for in vain (see census_draw()); glshaders=1 writes down
  * the text of every shader, glshow=TEXTURE (or WxH, with glshow_part=W,H and glshow_zoom=N) puts that texture over the corner of the picture, glplain=0 leaves the
- * draws without a program alone, glskip=N[,N...] leaves out the draws of those programs (see skip_draw()), glcopy=1 copies every IOSurface as if the library could not
+ * draws without a program alone, glskip=N[,N...] leaves out the draws of those programs (see skip_draw()), glcopy=1 copies every IOSurface as if the library could not (glcopy=shown only those read, glcopy=targets only those drawn into)
  * share one, glwait=1 waits for the GPU at the end of every frame and glwait=0 never (see
  * wait_for_frames), glfetch=0 keeps EXT_shader_framebuffer_fetch from CoreAnimation (see
  * fetch_offered), glgroup=0 leaves vibrant layers inside groups as they were (see group_draw_begin()), glprecision=0 leaves the shaders' "lowp" and "mediump" as they are (see all_highp), glenv=NAME=VALUE puts that into the environment for the library to find
@@ -393,7 +393,10 @@ static __thread struct eagl *current;
 static struct eagl *contexts[8];
 static uint32_t slot_calls[SLOTS];
 static int check_errors = 1;            /* ask the library for an error after every call (the first frames) */
-static int share_surfaces = 1;          /* boot-arg glcopy=1: 0 */
+#define SHARE_SHOWN     1               /* surfaces read as textures may be their own memory */
+#define SHARE_TARGETS   2               /* surfaces drawn into may be (or be mirrored through) their own memory */
+/* boot-arg glcopy=1: 0; glcopy=shown: shown ones copied, glcopy=targets: drawn-into ones copied (lk19-lk22, 2026-12-03) */
+static int share_surfaces = SHARE_SHOWN | SHARE_TARGETS;
 /*
  * A frame is not drawn into its surface's memory but into a texture of the library's own, and the
  * GPU copies it into the surface at the frame's end (one blit; the display's driver waits for that
@@ -736,7 +739,7 @@ surface_mirrored(struct eagl *e, struct image *image)
 	if (image->target && panel_rows(surface)) {
 		return false;
 	}
-	if (!blit_targets || !share_surfaces || !image->target || image->alpha_first ||
+	if (!blit_targets || !(share_surfaces & SHARE_TARGETS) || !image->target || image->alpha_first ||
 	    image->format != GL_BGRA || image->type != GL_UNSIGNED_BYTE || image->plane != 0 ||
 	    (size_t)image->width != IOSurfaceGetWidth(surface) || (size_t)image->height != IOSurfaceGetHeight(surface)) {
 		return false;
@@ -769,7 +772,8 @@ surface_shared(struct eagl *e, struct image *image)
 	 * 16 pixels on (Wallet's 1326 x 1160 card art, rows of 5312 bytes, read as 5376 = the next 256):
 	 * those are copied. Rows of 4608 (1125 wide: the wallpaper, the snapshots) are read in place.
 	 */
-	if (!share_surfaces || image->invert || image->alpha_first || image->format != GL_BGRA || image->type != GL_UNSIGNED_BYTE ||
+	if (!(share_surfaces & (image->target ? SHARE_TARGETS : SHARE_SHOWN)) || image->invert || image->alpha_first ||
+	    image->format != GL_BGRA || image->type != GL_UNSIGNED_BYTE ||
 	    (image->target && panel_rows(surface)) || (!image->target && IOSurfaceGetBytesPerRow(surface) % 256 != 0) ||
 	    image->plane != 0 || (size_t)image->width != IOSurfaceGetWidth(surface) ||
 	    (size_t)image->height != IOSurfaceGetHeight(surface) ||
@@ -779,7 +783,7 @@ surface_shared(struct eagl *e, struct image *image)
 			say("hakios-gl: surface %u ('%.4s' %zu x %zu, rows of %zu bytes, %zu planes) copied, not shared: %s%s%s%s%s%s%s (0x%x; %zu bytes allocated, base +0x%lx in its page)\n",
 			    IOSurfaceGetID(surface), (const char *)&(uint32_t){ OSSwapInt32(IOSurfaceGetPixelFormat(surface)) },
 			    IOSurfaceGetWidth(surface), IOSurfaceGetHeight(surface), IOSurfaceGetBytesPerRow(surface),
-			    IOSurfaceGetPlaneCount(surface), !share_surfaces ? "sharing off; " : "", image->invert ? "turned over; " : "",
+			    IOSurfaceGetPlaneCount(surface), !(share_surfaces & (image->target ? SHARE_TARGETS : SHARE_SHOWN)) ? "sharing off; " : "", image->invert ? "turned over; " : "",
 			    image->alpha_first ? "alpha first; " : "",
 			    image->format != GL_BGRA || image->type != GL_UNSIGNED_BYTE ? "not BGRA bytes; " : "",
 			    image->plane != 0 ? "a plane; " : "",
@@ -4847,7 +4851,8 @@ install(void)
 				shown_zoom = shown_zoom < 1 ? 1 : shown_zoom;
 			}
 		}
-		share_surfaces = strstr(arguments, "glcopy=1") == NULL;
+		share_surfaces = strstr(arguments, "glcopy=1") != NULL ? 0 : strstr(arguments, "glcopy=shown") != NULL ? SHARE_TARGETS :
+		    strstr(arguments, "glcopy=targets") != NULL ? SHARE_SHOWN : SHARE_SHOWN | SHARE_TARGETS;
 		blit_targets = strstr(arguments, "glblit=0") == NULL;
 		direct_targets = strstr(arguments, "gldirect=0") == NULL;
 		damage_carry = strstr(arguments, "gldamage=0") == NULL;

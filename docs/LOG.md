@@ -2344,3 +2344,30 @@ screen sleeps after a few seconds, and taps do not keep it on). Note: this root 
   not at all (chronod / the widget extension), not eagl drawing it wrong. Next: chronod's log for the
   world-clock widget's timeline, and whether its extension is launched.
 - New `tools/bluerun/bluefind ROOT TEXT...` (iOS has no find; `%20` for spaces).
+
+## 2026-12-03: lock-screen glitches, lk16-lk25: the display buffer's way out
+
+Four wakes a boot (`wakesnap`), clock/date present per wake:
+
+| boot | eagl boot-args | clock + date |
+|---|---|---|
+| lk16 | baseline | 1 of 2 (the first, mid-fade) |
+| lk17 | `gldirect=0` (mirror + GPU blit, no in-place drawing) | 0 of 4 |
+| lk18 | `glstill=0 glcopy=1` | 4 of 4 |
+| lk19 | `glcopy=1` | 4 of 4 |
+| lk20 | `glstill=0` | 0 of 4 |
+| lk21 | `glcopy=shown` (new: only surfaces read as textures copied) | 0 of 4 |
+| lk22 | `glcopy=targets` (new: only surfaces drawn into copied) | 4 of 4 |
+
+- So symptom (1) comes and goes with **how the frame gets into the display's buffer**. eagl's per-frame
+  line says the only surface backboardd draws into is the display buffer ("1 drawn in place, 0 copied out").
+  The GPU drawing into it in place (default) or blitting into it from a mirror (`gldirect=0`) loses the clock,
+  date and widgets. A library texture read back by the CPU (`glReadPixels`, `glcopy=targets`) keeps them.
+- A `glFinish` before the seed bump of offscreen targets (lk23-lk25) never fired: there are none. It was reverted.
+- With `glcopy=targets` the first wake shows PosterBoard's placeholder (Tuesday, January 9, 9:41), and later wakes
+  show the real time. The world-clock widget is still wrong in those wakes: rows doubled with stale times
+  under the current ones, and pale placeholder bars in the right-hand columns.
+- chronod's os_log (lk16, `tools/oslog -p chronod`) shows no widget errors, and the widget frame store is
+  written. That argues against a WidgetKit cause.
+- `glcopy=shown|targets` kept as switches. Not yet a fix: the CPU readback costs a 10 MB copy a frame.
+  Next: `glwait=1` (the GPU waited for at each frame's end, in place), to tell timing from the path itself.
