@@ -2502,3 +2502,12 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
 - The daily boot's link watchdog reboots to recovery ~180 s after the USB cable is pulled; for use off the cable,
   `tools/bluesh.py keepalive 0` and stop the Mac's keepalive first.
 
+## 2026-12-03: CommCenter crash loop in the daily boot; lskdd respawn loop
+
+- Daily boot (ff1): CommCenter aborted every 15 s for the first 27 min ("Unable to communicate with AppleBaseband
+  driver", 110 crashes in 2 h as launchd backed off). cc10, the same boot + `bluecell=1` (0238's bridge; the modem
+  is already up with `bluewifi=6 bluewifi_step=4`): 0 CommCenter crashes in 10 min, Wi-Fi scans, no panic.
+  Candidate for the default boot.
+- Separate: `lskdd` (com.apple.lskdd, `ThrottleInterval 0`) is relaunched ~56 times a minute from ~7 min after
+  boot, for hours (ff1: 5,440); launchd ~32 % of a core (cc10). Earlier lock-screen boots ended before 7 min.
+
