@@ -2491,3 +2491,14 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
 - **lc15** (0298, SpringBoard log load that gave 4-6 of 14): clock, date and widget in **14 of 14** wakes, TOK and
   SYD rows back, 0 refused submits.
 - Left: the widget's right-hand columns are pale bars (WidgetKit placeholders?), PosterBoard's 9:41 after a respring.
+
+## 2026-12-03: Freeform's canvas drew black blocks (eagl's IOSurface texture table)
+
+- ff1: drawings in Freeform showed large black rectangles. backboardd logged `more textures with IOSurfaces than
+  there is room for` 29 times: eagl's per-context table of IOSurface-backed textures held 256 entries, and
+  Freeform's canvas tiles (each its own IOSurface, composited by backboardd) went past it; a tile without an entry
+  drew black. Deletes free their entries (not a leak).
+- Fix: 2048 entries (~250 KB a context). ff2: the same board, scrolled: every stroke drawn, 0 overflows.
+- The daily boot's link watchdog reboots to recovery ~180 s after the USB cable is pulled; for use off the cable,
+  `tools/bluesh.py keepalive 0` and stop the Mac's keepalive first.
+
