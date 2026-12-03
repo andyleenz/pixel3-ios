@@ -2,7 +2,10 @@
 # From ios-flame (github.com/NWylynko/ios-flame, MIT, dipa-studio), tools/usb-live.py.
 """Live XNU console over USB Ethernet (bsd/dev/sweet_usb.c sends UDP to 192.168.7.1:5140).
 
-  tools/usb-live.py [OUT.txt] [--secs N] [--grep REGEX]
+  tools/usb-live.py [OUT.txt] [--secs N] [--grep REGEX] [--stamp]
+
+--stamp writes a line "[mac HH:MM:SS]" into OUT once a second (between datagrams that end a line), to line the
+console up with what the Mac did (tools/wakescore.py's wake times).
 
 Prints (and appends to OUT, default logs/live.txt) every datagram as it
 arrives. The Mac side needs 192.168.7.1/24 on the "Sweet iOS (USB Ethernet)"
@@ -14,6 +17,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument('out', nargs='?', default='logs/live.txt')
 ap.add_argument('--secs', type=float, default=0, help='stop after N seconds (0: run until ^C)')
 ap.add_argument('--grep', help='only print lines matching this regex (all are saved)')
+ap.add_argument('--stamp', action='store_true', help='a "[mac HH:MM:SS]" line once a second')
 a = ap.parse_args()
 pat = re.compile(a.grep) if a.grep else None
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -22,6 +26,7 @@ s.bind(('0.0.0.0', 5140))
 s.settimeout(1.0)
 end = time.time() + a.secs if a.secs else None
 n = 0
+stamped, line_end = '', True
 with open(a.out, 'ab') as f:
     while end is None or time.time() < end:
         try:
@@ -29,6 +34,11 @@ with open(a.out, 'ab') as f:
         except socket.timeout:
             continue
         n += len(data)
+        now = time.strftime('%H:%M:%S')
+        if a.stamp and line_end and now != stamped:
+            f.write(b'[mac ' + now.encode() + b']\n')
+            stamped = now
+        line_end = data.endswith(b'\n')
         f.write(data)
         f.flush()
         text = data.decode(errors='replace')

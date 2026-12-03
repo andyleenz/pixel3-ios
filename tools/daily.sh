@@ -82,6 +82,6 @@ tools/phonetest.sh --name "$name" \
 	blueapps=1 sweetusb=2 bluepasscode=2 bluewifi=6 bluewifi_step=4 bluewifi_watch=0 bluepmem=1 sweettouchid=1 "$@" > "work/test/$name.log" 2>&1 &
 until grep -q "] RAM boot" "work/test/$name.log" 2>/dev/null; do sleep 5; done
 tools/bluesh.py wait 600 || exit 1
-tools/usb-live.py "work/test/$name-live.txt" --secs 7100 > /dev/null 2>&1 &
+tools/usb-live.py "work/test/$name-live.txt" --secs 7100 --stamp > /dev/null 2>&1 &
 tools/bluesh.py keepalive 1800 > /dev/null 2>&1 &
 echo "daily.sh: $name up"
