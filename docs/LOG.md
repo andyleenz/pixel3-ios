@@ -2371,3 +2371,8 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
   written. That argues against a WidgetKit cause.
 - `glcopy=shown|targets` kept as switches. Not yet a fix: the CPU readback costs a 10 MB copy a frame.
   Next: `glwait=1` (the GPU waited for at each frame's end, in place), to tell timing from the path itself.
+- **lk26-lk29, more of the same split:**
+  - **`glwait=1` (lk26), and `gldirect=0 glwait=1` (lk28):** still empty, so the GPU path loses the content even when every frame is waited for. It is not a race.
+  - **`glcopy=targets` (lk27):** works, but frames take 221 ms (median, against 5 ms), so it can't be the fix.
+  - **Display-sized surfaces:** after the first sleep the boot-time display buffers are let go. From then on CoreAnimation attaches GL texture 1 to a new 1125x2250 surface almost every frame (lk26 surfaces 105, 108, 113 ..., lk29 104, 107, 112 ...). eagl admits each one into the display pool, "drawn in place". They carry no IOSurface values (`IOSurfaceCopyAllValues` empty, use count 0, lk29), so nothing marks them as the display's own buffers or as snapshots.
+  - **Next:** keep these surfaces out of the pool, drawn through a library texture, and see whether the lock screen survives at normal frame times.

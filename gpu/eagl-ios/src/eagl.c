@@ -4676,9 +4676,27 @@ my_attachImage(id self, SEL selector, unsigned long target, IOSurfaceRef surface
 			box_whole(image->stale, image); /* (whatever it holds: carried whole the first time) */
 		}
 		if (pool_said++ < 40) {
-			say("hakios-gl: display-sized texture %u (surface %u) attached: %s%s, %u in the pool\n", texture,
-			    IOSurfaceGetID(surface), image->pool ? "in the pool" : "NOT in the pool",
-			    direct ? ", drawn in place" : "", e->pool_attached);
+			/* (what tells the display's buffers from CoreAnimation's full-screen snapshots: lk29, 2026-12-03) */
+			CFDictionaryRef values = IOSurfaceCopyAllValues(surface);
+			CFStringRef described = values != NULL ? CFCopyDescription(values) : NULL;
+			char text[400] = "";
+
+			if (described != NULL) {
+				CFStringGetCString(described, text, sizeof(text), kCFStringEncodingUTF8);
+				for (char *c = text; *c != '\0'; c++) {
+					*c = *c == '\n' ? ' ' : *c;
+				}
+			}
+			say("hakios-gl: display-sized texture %u (surface %u) attached: %s%s, %u in the pool; in use %d, use count %d, "
+			    "values %s\n", texture, IOSurfaceGetID(surface), image->pool ? "in the pool" : "NOT in the pool",
+			    direct ? ", drawn in place" : "", e->pool_attached, IOSurfaceIsInUse(surface), IOSurfaceGetUseCount(surface),
+			    text[0] != '\0' ? text : "none");
+			if (described != NULL) {
+				CFRelease(described);
+			}
+			if (values != NULL) {
+				CFRelease(values);
+			}
 		}
 	}
 	if (attached++ < 24) {
