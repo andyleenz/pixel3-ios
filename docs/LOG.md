@@ -2445,3 +2445,18 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
   not in `bluemetal.procs`: "BlueMetal: SpringBoard: device ready", one pid over two 25 s windows; Bold Text off
   again: no device, plain GL SpringBoard. The new bundle is on the phone. Turning Bold Text on no longer needs
   the recovery fix of 2026-10-23.
+
+## 2026-12-03: lock-screen clock, lc1-lc4 (tools/daily.sh + tools/wakescore.py, SpringBoard/PosterBoard os_log)
+
+- Clock missing after the wake settles: lc1 3 of 10, lc2 3 of 10, lc3 4 of 12. With `oslog --debug` streaming
+  SpringBoard and PosterBoard from the wakes on (lc4): wakes 2-3 fine, then 9 of 9 without the clock (date and
+  widget always there). The extra load (~2,000 log lines/s) makes it happen every time: a timing race, now easy to
+  reproduce.
+- Logs, failing vs good wakes: nothing names the time view. Only the failing wakes log BacklightServices' full
+  wake ("transition to displayMode:Live", "_wakeCompletionBlock reason:animation complete"), but the two good
+  ones came right after boot, so not a fair pair. Not the cause: `CGAffineTransformInvert: singular matrix`
+  (Control Center's Focus module, every wake), PosterBoard's `Snapshotter did not start` (wakes 3-5 only).
+- Next: the same load with eagl's frame trace, to see whether the clock's layer is drawn and lost or never drawn.
+- Tooling: `bluesh run` of a detached logger (bgrun) blocked the Mac for the logger's whole lifetime (13 min in
+  lc3): bluesh's connection socket was inherited. Now close-on-exec (bluesh.c), and bgrun drops inherited
+  descriptors.
