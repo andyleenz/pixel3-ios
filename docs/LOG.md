@@ -2460,3 +2460,6 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
 - Tooling: `bluesh run` of a detached logger (bgrun) blocked the Mac for the logger's whole lifetime (13 min in
   lc3): bluesh's connection socket was inherited. Now close-on-exec (bluesh.c), and bgrun drops inherited
   descriptors.
+- lc5 (one boot): 6 wakes with no logging, clock in 5 of 5 lit; then SpringBoard `oslog --debug` streaming (the
+  logger outlived phase C too), clock in 5 of 10. Load on SpringBoard raises the failure rate (with lc4's 9 of 9);
+  a race in SpringBoard's wake, or between it and backboardd, rather than wrong pixels. Root cause still open.
