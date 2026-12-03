@@ -10,7 +10,8 @@
 //   - environment BLUE_METAL=1 (BLUE_METAL=0 refuses) decides first;
 //   - then /usr/local/etc/bluemetal.procs, a name (getprogname) a line: NAME opts in, -NAME refuses;
 //   - else apps: the executable of an .app bundle under /Applications or an installed app's container (not its
-//     extensions), and WebKit's GPU process. System daemons (backboardd composites on GL) stay off unless named.
+//     extensions), WebKit's GPU process, and SpringBoard while Bold Text is on. System daemons (backboardd composites
+//     on GL) stay off unless named.
 // /usr/local/etc/bluemetal.env: "NAME VAR=VAL" a line (NAME a getprogname, * for every process) sets VAR before the
 // device opens, for knobs a process cannot be given by boot-args (sweetenv is near the 607-byte limit).
 // BLUE_METAL_LOG=1 logs (stderr, os_log and kern.bluesay) each new problem the frontend records, and every 5 s its status and texture
@@ -78,6 +79,19 @@ env_file(void)
 	fclose(f);
 }
 
+// Bold Text: CoreUI's text effects make a CIContext; without a Metal device Core Image falls back to EAGL, whose
+// shim is backboardd's alone, and SpringBoard crash-loops (CI::GLContext::init). With one it works (bt1-bt3,
+// 2026-12-03). iOS restarts SpringBoard when Bold Text changes, so a look at launch is enough.
+static int
+bold_springboard(const char *me)
+{
+	if (strcmp(me, "SpringBoard") != 0)
+		return 0;
+	Boolean set = false;
+	Boolean bold = CFPreferencesGetAppBooleanValue(CFSTR("EnhancedTextLegibilityEnabled"), CFSTR("com.apple.Accessibility"), &set);
+	return set && bold;
+}
+
 static int
 opted_in(void)
 {
@@ -101,7 +115,7 @@ opted_in(void)
 			return verdict;
 	}
 	// WebKit draws WebGL, canvas and video for every web view in this one XPC service
-	return is_app() || strcmp(me, "com.apple.WebKit.GPU") == 0;
+	return is_app() || strcmp(me, "com.apple.WebKit.GPU") == 0 || bold_springboard(me);
 }
 
 static void

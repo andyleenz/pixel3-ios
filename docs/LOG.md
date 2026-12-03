@@ -2440,3 +2440,8 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
   The opt-in stays off by default; to use Bold Text, add `SpringBoard` to `bluemetal.procs` first.
 - After every respring the lock screen shows PosterBoard's 9:41 until the first sleep (as before, Metal or GL).
 - Script: scratchpad `bold.sh NAME` (boot, opt in, respring, Bold Text, snaps + pids, restore).
+- bt4: `BlueMetal.bundle` now opts SpringBoard in by itself while `com.apple.Accessibility
+  EnhancedTextLegibilityEnabled` is true (read at launch; iOS respring on the toggle). Bold Text on, SpringBoard
+  not in `bluemetal.procs`: "BlueMetal: SpringBoard: device ready", one pid over two 25 s windows; Bold Text off
+  again: no device, plain GL SpringBoard. The new bundle is on the phone. Turning Bold Text on no longer needs
+  the recovery fix of 2026-10-23.
