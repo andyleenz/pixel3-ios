@@ -39,6 +39,7 @@ tools/phonetest.sh --name "$name" \
 	--push tools/camera/vtdec/out/vtdec:/usr/local/bin/vtdec:755 \
 	--push tools/camera/vtenc/out/vtenc:/usr/local/bin/vtenc:755 \
 	--push tools/bluerun/out/kmsg:/usr/local/bin/kmsg:755 \
+	--push tools/bluerun/out/ktop:/usr/local/bin/ktop:755 \
 	--push tools/bt/out/btup:/usr/local/bin/btup:755 \
 	--push tools/bluerun/out/mgq:/usr/local/bin/mgq:755 \
 	--push tools/bt/out/bluetool:/usr/local/bin/bluetool:755 \
