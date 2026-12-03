@@ -2476,3 +2476,18 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
   cached mapping. 0297 cleans + invalidates the flipped buffer before a snap (kept: it is needed for a correct
   snap). lc12 on 0297: 6 of 14. The snaps were right; the clock is missing from the buffer.
 - Tooling: `daily.sh` started caffeinate with the caller's stdout (a `| grep` waited 2 h for it).
+
+## 2026-12-03: lock-screen root cause: GPU submits of more than 64 IBs refused (0298)
+
+- **Cause.** lc7's trace stopped mid-frame (wallpaper drawn over the clock, the date/clock/widget composite never
+  came) right where backboardd logged `MESA: error: flush_submit_list:135: submit failed: -22 (Invalid argument)`
+  with `nr_cmds=66`. The kernel took at most `BLUE_GPU_CORE_MAX_IBS` = 64 IBs a submit (0153) and refused the
+  rest with EINVAL, silently. freedreno merges its deferred flushes into one submit; CoreAnimation's wake fade
+  makes 66. ~50 such frames were lost every wake, in every boot (lk44 had 391, lc7 770; all exactly 66 IBs).
+  Whether the clock survived depended on which frames were lost: hence the race, the load dependence, the
+  every-Nth-wake patterns, and the world-clock widget's missing TOK/SYD rows.
+- **Fix, 0298:** 128 IBs (51 + 4n ring dwords + 320 kept for a present: 883 of 1023; a static assert checks it), and
+  the first refusal of an oversized submit is logged (`BLUEGPU UAPI: submit of N IBs refused`).
+- **lc15** (0298, SpringBoard log load that gave 4-6 of 14): clock, date and widget in **14 of 14** wakes, TOK and
+  SYD rows back, 0 refused submits.
+- Left: the widget's right-hand columns are pale bars (WidgetKit placeholders?), PosterBoard's 9:41 after a respring.

@@ -1,0 +1,41 @@
+--- a/bsd/dev/blueline_gpu_core.h
++++ b/bsd/dev/blueline_gpu_core.h
+@@ -32,7 +32,12 @@
+ #endif
+ 
+ /* ---- core (blueline_gpu.c, the 0153 block) ---------------------------------------------- */
+-#define BLUE_GPU_CORE_MAX_IBS   64u             /* CP_INDIRECT_BUFFERs per submit */
++/*
++ * CP_INDIRECT_BUFFERs per submit. 0298: was 64; freedreno merges its deferred flushes into one submit and
++ * CoreAnimation's wake fade made 66 (every one refused with EINVAL, ~50 frames' work lost a wake: the lock-screen
++ * clock missing, lc7). 4 ring dwords each; blueline_gpu.c checks that the largest submit and a present fit the ring.
++ */
++#define BLUE_GPU_CORE_MAX_IBS   128u
+ #define BLUE_GPU_CORE_IB_MAX_DW 0xfffffu        /* IB size field (dwords) */
+ #define BLUE_PTE_PAGE           0               /* 4K page, read-write, Normal NC (MAIR index 0) */
+ #define BLUE_PTE_PAGE_RO        1               /* 4K page, read-only */
+--- a/bsd/dev/blueline_gpu.c
++++ b/bsd/dev/blueline_gpu.c
+@@ -5711,6 +5711,8 @@
+ #define UA_PRESENT_ROOM		320u	/* ring dwords a present may need (two passes, two bars, tail, test packet) */
+ #define UA_HEAD_DW		11u	/* invalidates 6, WFI 1, stamp 4 */
+ #define UA_TAIL_DW		(1u + 4u + 2u + 2u + 4u + 2u + 15u + 1u + 4u + 5u)	/* WFI, stamp, 2D state, fence, IRQ */
++_Static_assert(UA_HEAD_DW + 4u * BLUE_GPU_CORE_MAX_IBS + UA_TAIL_DW + UA_PRESENT_ROOM < CP_RING_DWORDS,
++    "0298: the largest submit and a present must fit the ring together");
+ 
+ static LCK_GRP_DECLARE(blue_gpu_ring_grp, "blueline_gpu_ring");
+ static LCK_MTX_DECLARE(blue_gpu_ring_mtx, &blue_gpu_ring_grp);
+--- a/iokit/Kernel/arm/BlueGPUUserClient.cpp
++++ b/iokit/Kernel/arm/BlueGPUUserClient.cpp
+@@ -812,6 +812,11 @@
+ 	if ((a->flags & ~allowed) || (a->flags & 0xffffu) != BLUE_GPU_PIPE_3D0 || a->nr_cmds == 0 ||
+ 	    a->nr_cmds > BLUE_GPU_CORE_MAX_IBS || a->nr_bos > BG_MAX_SUBMIT_BOS || a->queueid >= BG_MAX_QUEUES ||
+ 	    a->nr_in_syncobjs || a->nr_out_syncobjs) {
++		static bool told;
++		if (a->nr_cmds > BLUE_GPU_CORE_MAX_IBS && !told) {
++			told = true;        /* 0298: a refused frame is lost silently in Mesa's log otherwise */
++			IOLog("BLUEGPU UAPI: submit of %u IBs refused (at most %u)\n", a->nr_cmds, BLUE_GPU_CORE_MAX_IBS);
++		}
+ 		return kIOReturnBadArgument;    /* FENCE_FD_*, SUDO, SYNCOBJ_*, FENCE_SN_IN, other pipes */
+ 	}
+ 	IOLockLock(g.lock);
