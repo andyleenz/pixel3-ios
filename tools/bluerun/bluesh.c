@@ -261,6 +261,7 @@ main(void)
 	signal(SIGPIPE, SIG_IGN);
 	signal(SIGCHLD, SIG_DFL);
 	int s = socket(AF_INET, SOCK_STREAM, 0);
+	fcntl(s, F_SETFD, FD_CLOEXEC);
 	int one = 1;
 	setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
 	struct sockaddr_in a = { .sin_len = sizeof(a), .sin_family = AF_INET, .sin_port = htons(2222) };
@@ -285,6 +286,8 @@ main(void)
 		if (c < 0) {
 			continue;
 		}
+		/* not inherited past the dup2s: a detached child (bgrun) holding it kept the Mac waiting (lc1-lc3) */
+		fcntl(c, F_SETFD, FD_CLOEXEC);
 		char line[4096];
 		size_t n = 0;
 		while (n < sizeof(line) - 1 && read(c, &line[n], 1) == 1 && line[n] != '\n') {

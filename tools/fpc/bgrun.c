@@ -14,6 +14,15 @@ int main(int argc, char **argv)
 	if (fork() != 0)
 		return 0;
 	setsid();
+	/* let go of bluesh's pipes, or bluesh waits for them to close (as long as SECS, lc1/lc2) */
+	int null = open("/dev/null", O_RDWR);
+	dup2(null, 0);
+	dup2(null, 1);
+	dup2(null, 2);
+	for (int i = 3; i < 256; i++) {
+		if (i != null)
+			close(i);
+	}
 	int fd = open(argv[2], O_WRONLY | O_CREAT | O_TRUNC, 0644);
 	pid_t pid = fork();
 	if (pid == 0) {
