@@ -1,0 +1,19 @@
+blueline: the vsync timer follows TE only while TE is fresh. With the panel asleep the TE line counter is not reset,
+the tick was armed in the past and fired at once in a loop (~500,000 a second, ~0.9 core in kernel_task with the
+screen off; found with 0299 bluetcall=1, tc2). Falls back to the plain 60 Hz grid.
+
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+@@ -693,8 +693,11 @@
+ 	 * free 60 Hz grid drifts against the latch; a tick just before the latch
+ 	 * finds the last swap incomplete and backboardd keeps the app's drawable
+ 	 * another frame. Each tick is armed for the next TE plus bluefb_vsync_te_us.
++	 * 0300: only while TE is fresh (the last one under two periods ago). With the panel asleep (screen off) no TE
++	 * resets the line counter, `since` grows past a frame, the tick was armed in the past and fired at once, again
++	 * and again: ~500,000 ticks a second, ~0.9 of a core in kernel_task with the screen off (bluetcall=1, tc2).
+ 	 */
+-	if (sweet_fb_te_us != 0 && blue_dpu_te_since(&since)) {
++	if (sweet_fb_te_us != 0 && blue_dpu_te_since(&since) && since < 2 * 16666667ull) {
+ 		uint64_t s, off;
+ 		nanoseconds_to_absolutetime(since, &s);
+ 		nanoseconds_to_absolutetime((uint64_t)sweet_fb_te_us * 1000, &off);

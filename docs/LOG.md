@@ -2526,3 +2526,19 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
 - Next: `bluecell=1` into the daily boot once a Wi-Fi join and Safari are checked with it (needs the phone unlocked:
   known networks are unavailable before the first unlock), and the screen still locks by itself.
 
+## 2026-12-04: kernel_task's ~0.9 core at idle: the vsync timer armed in the past (0300)
+
+- ls6 (no bridge): kernel_task 92-94 % of a core with the screen off, in every sample; ls5 (`bluecell=1`) 6 %. The
+  same as mem61/mem62's unexplained "kernel_task ~0.9 cores at idle".
+- New `tools/bluerun/ktop.c` (CPU by thread; for kernel_task by thread id, the handle flavours come back zeroed):
+  "thread call kernel-high #1" at 90 %.
+- New 0299 (`bluetcall=1`): time per thread-call function, IOKit timers by action and owner class, the four busiest
+  every 10 s. tc1/tc2: `IOTimerEventSource::timeoutAndRelease` -> `AppleCLCD::vsyncFired`, 350,000-520,000 calls a
+  second, 6.8 s of every 10 s.
+- **Cause:** `armVsync` follows the panel's TE (0222) using the pingpong line counter since the last TE. With the
+  panel asleep (screen off, DCS sleep) no TE resets it, `since` grows past a frame, and the next tick was armed in
+  the past: it fired at once, again and again. Why the bridge hid it is not known (the panel may not have slept).
+- **0300:** follow TE only while the last TE is under two periods old, else the 60 Hz grid. vs1 (no bridge, screen
+  off): kernel_task 5 %, `vsyncFired` 598 calls in 10 s; screen on after boot 600-606 per 10 s (TE path as before).
+  All processes 22-54 % of a core, the rest mostly CommCenter's crash loop (gone with `bluecell=1`).
+
