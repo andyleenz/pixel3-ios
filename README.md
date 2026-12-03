@@ -114,7 +114,9 @@ Updated as work lands. The detail is in the [engineering log](https://github.com
   the whole APSS down 6-8 s of every 10, but the draw stays ~200 mA. The AOP never reaches system
   sleep (AOSD/CXSD 0), and GPU, Wi-Fi and sound off save only ~15 mA together. LineageOS recovery on
   the same rig: 176 mA. Next: a flashed standalone boot (slot A) and a soak test. Later: a suspend
-  path (all subsystems voting down, USB off the bus). Still: CommCenter restarting every ~17 s.
+  path (all subsystems voting down, USB off the bus). Idle CPU with the screen off: a vsync timer loop (~0.9 core,
+  0300) and lskdd's respawn loop fixed; CommCenter's crash loop goes with the cellular bridge (`bluecell=1`, ls5:
+  16-21 % of a core at idle in all), not yet in the daily boot.
 
 **In progress: Touch ID**
 - Done: the stock fingerprint TrustZone app loads and its sensor-init runs 50/50 times (fpc35). The hangs

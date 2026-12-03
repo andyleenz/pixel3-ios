@@ -2540,5 +2540,7 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
   the past: it fired at once, again and again. Why the bridge hid it is not known (the panel may not have slept).
 - **0300:** follow TE only while the last TE is under two periods old, else the 60 Hz grid. vs1 (no bridge, screen
   off): kernel_task 5 %, `vsyncFired` 598 calls in 10 s; screen on after boot 600-606 per 10 s (TE path as before).
-  All processes 22-54 % of a core, the rest mostly CommCenter's crash loop (gone with `bluecell=1`).
+  All processes 22-54 % of a core, the rest mostly CommCenter's crash loop (gone with `bluecell=1`).- Power (`tools/pwr.sh`, kernel with 0300): screen off 222 mA median (pw300), 220 mA with `bluecell=1` (pw300c;
+  IPIs 662 -> 122 a second). Not lower than the ~210 mA of 0213: the CPU time saved does not show in this rig's draw,
+  which the AOP's missing system sleep sets. Whether pwr.sh's boots had the vsync loop before 0300 was not checked.
 
