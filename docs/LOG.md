@@ -2409,3 +2409,18 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
   threshold is well above one refresh (16.7 ms): it looks like the wake fade advancing per frame drawn, not per
   time elapsed. Next: where CoreAnimation gets a frame's time from (vsync notification values, frame-info
   presentation times in SweetFramebuffer.cpp).
+
+## 2026-12-03: lock-screen glitches, lk38-lk45: symptom (1) was mostly the snap timing
+
+- **`wakesnap` snapped 2.5 s after the power press, which is mid-transition.** lk45 (baseline, 8 wakes, snaps
+  at 2.5 s and 6 s of each): at 2.5 s the clock is faint or absent and the widget is a crossfade of a snapshot
+  (TOK/SYD, grey placeholder bars) with the live one. At 6 s, clock + date + widget in 6 of 7 lit wakes
+  (lk44: also 6 of 7). The `glsleep`/`glcopy=targets` "fixes" only put the 2.5 s snap later in the fade.
+  Load is ruled out too (lk40: backboardd 0.7 cores during a wake, SpringBoard idle).
+- **What is left, real:** (a) the wake transition takes several seconds, where an iPhone takes a fraction of
+  one; (b) the clock is missing after it settles in about 1 wake in 7; (c) the live world-clock widget lacks
+  the TOK/SYD labels and the right-hand columns that its snapshot has.
+- Measuring now: `final.sh NAME ARGS` (scratchpad): 8 wakes, snaps at `DELAYS` seconds (default 6),
+  scored Clock/Date/Widget per snap.
+- Removed again (no effect): `glpool=boot`, `glcopy=offpool`, `glsleep`, the display-surface values log.
+  `glcopy=shown|targets` stays.

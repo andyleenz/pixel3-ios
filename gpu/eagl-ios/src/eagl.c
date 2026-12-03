@@ -285,7 +285,6 @@ struct image {
 	uint32_t plane, seed;
 	GLsizei width, height;
 	bool pool;                      /* one of the display's buffers (the first three of its size): see target_carry() */
-	bool copy_only;                 /* (glcopy=offpool) display-sized but not the pool's: copied out by the processor */
 	/* (gldirect=1, pool buffers only) boxes x0, y0, x1, y1 in the framebuffer's pixels; empty when x0 >= x1 */
 	GLint stale[4];                 /* where the texture may differ from the last picture sent out (pool_sent()) */
 	GLint damage[4];                /* what this frame has drawn into it so far (damage_drawn()) */
@@ -304,7 +303,6 @@ struct eagl {
 	GLuint writer;                  /* ... and one to copy a frame into its surface with (blit_targets) */
 	GLuint carry_from;              /* the display buffer's texture last sent out (target_carry()) */
 	unsigned pool_attached;         /* display buffers attached so far */
-	unsigned pool_ever;             /* ... and ever (glpool=boot) */
 	unsigned carry_n, carry_whole;  /* carries made, and how many of them were the whole picture (summary()) */
 	uint64_t carry_px;              /* ... and the pixels they copied */
 	GLuint program;                 /* the one in use, as CoreAnimation has it */
@@ -611,19 +609,6 @@ image_of(struct eagl *e, GLuint texture)
  * they were not redrawn -- Control Center blinking as it is pulled down and pushed away.
  */
 static unsigned pool_said;
-/*
- * Boot-arg glpool=boot: only the first three display-sized surfaces are ever the pool. After the first sleep
- * CoreAnimation attaches a new 1125x2250 surface almost every frame (lk26, lk29), and each was taken into the pool;
- * with this they are mirrored instead, not carried into (2026-12-03).
- */
-static int pool_boot_only;
-/*
- * Boot-arg glcopy=offpool: a display-sized surface drawn into while the pool is full (a full-screen snapshot, say the
- * lock screen's for PosterBoard: surface 105 in lk25/lk27) is drawn into a texture of the library's own and read back
- * by the processor at the frame's end, as all are with glcopy=targets (lk33, 2026-12-03).
- */
-static int copy_offpool;
-static unsigned frame_sleep_ms;         /* boot-arg glsleep=MS: each frame drawn in place or mirrored waits that long */
 static void
 pool_leave(struct eagl *e, struct image *image, const char *how)
 {
@@ -754,7 +739,7 @@ surface_mirrored(struct eagl *e, struct image *image)
 	if (image->target && panel_rows(surface)) {
 		return false;
 	}
-	if (!blit_targets || !(share_surfaces & SHARE_TARGETS) || !image->target || image->copy_only || image->alpha_first ||
+	if (!blit_targets || !(share_surfaces & SHARE_TARGETS) || !image->target || image->alpha_first ||
 	    image->format != GL_BGRA || image->type != GL_UNSIGNED_BYTE || image->plane != 0 ||
 	    (size_t)image->width != IOSurfaceGetWidth(surface) || (size_t)image->height != IOSurfaceGetHeight(surface)) {
 		return false;
@@ -787,8 +772,7 @@ surface_shared(struct eagl *e, struct image *image)
 	 * 16 pixels on (Wallet's 1326 x 1160 card art, rows of 5312 bytes, read as 5376 = the next 256):
 	 * those are copied. Rows of 4608 (1125 wide: the wallpaper, the snapshots) are read in place.
 	 */
-	if (!(share_surfaces & (image->target ? SHARE_TARGETS : SHARE_SHOWN)) || (image->target && image->copy_only) ||
-	    image->invert || image->alpha_first ||
+	if (!(share_surfaces & (image->target ? SHARE_TARGETS : SHARE_SHOWN)) || image->invert || image->alpha_first ||
 	    image->format != GL_BGRA || image->type != GL_UNSIGNED_BYTE ||
 	    (image->target && panel_rows(surface)) || (!image->target && IOSurfaceGetBytesPerRow(surface) % 256 != 0) ||
 	    image->plane != 0 || (size_t)image->width != IOSurfaceGetWidth(surface) ||
@@ -1639,9 +1623,6 @@ frame_end(struct eagl *e, bool finished)
 		}
 	}
 	waited = now_us();
-	if (frame_sleep_ms != 0 && in_place != 0) {
-		usleep(frame_sleep_ms * 1000u);  /* (glsleep=MS: as slow as a frame read back by the processor, lk35) */
-	}
 	for (unsigned i = 0; i < e->image_count; i++) {
 		if (e->images[i].target && e->images[i].drawn) {
 			copied += !e->images[i].shared;
@@ -4681,9 +4662,7 @@ my_attachImage(id self, SEL selector, unsigned long target, IOSurfaceRef surface
 	 * frame's end, and no upload of the surface now). Not a surface another texture here stands for already: two
 	 * imports of one memory are two resources to the library, which would not order one's draws before the other's reads.
 	 */
-	bool admit = e->pool_attached < 3 && (!pool_boot_only || e->pool_ever < 3);
-	image->copy_only = copy_offpool && !admit && image->width >= 1000 && image->height >= 2000;
-	direct = direct_targets && image->width >= 1000 && image->height >= 2000 && admit &&
+	direct = direct_targets && image->width >= 1000 && image->height >= 2000 && e->pool_attached < 3 &&
 	    !surface_elsewhere(e, image) && surface_shared(e, image);
 	if (!direct && (surface_mirrored(e, image) || !surface_shared(e, image))) {
 		surface_changed(e, image);              /* (what it adds up to now) */
@@ -4691,34 +4670,15 @@ my_attachImage(id self, SEL selector, unsigned long target, IOSurfaceRef surface
 	}
 	e->attaching += now_us() - began;
 	if ((image->mirror != 0 || direct) && image->width >= 1000 && image->height >= 2000) {
-		if (admit) {
+		if (e->pool_attached < 3) {
 			image->pool = true;             /* the display's buffers come first (surfaces 2, 4 and 22, say) */
 			e->pool_attached++;
-			e->pool_ever++;
 			box_whole(image->stale, image); /* (whatever it holds: carried whole the first time) */
 		}
 		if (pool_said++ < 40) {
-			/* (what tells the display's buffers from CoreAnimation's full-screen snapshots: lk29, 2026-12-03) */
-			CFDictionaryRef values = IOSurfaceCopyAllValues(surface);
-			CFStringRef described = values != NULL ? CFCopyDescription(values) : NULL;
-			char text[400] = "";
-
-			if (described != NULL) {
-				CFStringGetCString(described, text, sizeof(text), kCFStringEncodingUTF8);
-				for (char *c = text; *c != '\0'; c++) {
-					*c = *c == '\n' ? ' ' : *c;
-				}
-			}
-			say("hakios-gl: display-sized texture %u (surface %u) attached: %s%s, %u in the pool; in use %d, use count %d, "
-			    "values %s\n", texture, IOSurfaceGetID(surface), image->pool ? "in the pool" : "NOT in the pool",
-			    direct ? ", drawn in place" : "", e->pool_attached, IOSurfaceIsInUse(surface), IOSurfaceGetUseCount(surface),
-			    text[0] != '\0' ? text : "none");
-			if (described != NULL) {
-				CFRelease(described);
-			}
-			if (values != NULL) {
-				CFRelease(values);
-			}
+			say("hakios-gl: display-sized texture %u (surface %u) attached: %s%s, %u in the pool\n", texture,
+			    IOSurfaceGetID(surface), image->pool ? "in the pool" : "NOT in the pool",
+			    direct ? ", drawn in place" : "", e->pool_attached);
 		}
 	}
 	if (attached++ < 24) {
@@ -4890,11 +4850,6 @@ install(void)
 				shown_zoom = (GLint)strtol(argument + 12, NULL, 10);
 				shown_zoom = shown_zoom < 1 ? 1 : shown_zoom;
 			}
-		}
-		pool_boot_only = strstr(arguments, "glpool=boot") != NULL;
-		copy_offpool = strstr(arguments, "glcopy=offpool") != NULL;
-		if (strstr(arguments, "glsleep=") != NULL) {
-			frame_sleep_ms = (unsigned)strtoul(strstr(arguments, "glsleep=") + 8, NULL, 10);
 		}
 		share_surfaces = strstr(arguments, "glcopy=1") != NULL ? 0 : strstr(arguments, "glcopy=shown") != NULL ? SHARE_TARGETS :
 		    strstr(arguments, "glcopy=targets") != NULL ? SHARE_SHOWN : SHARE_SHOWN | SHARE_TARGETS;
