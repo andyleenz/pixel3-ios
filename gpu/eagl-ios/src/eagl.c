@@ -303,6 +303,7 @@ struct eagl {
 	GLuint writer;                  /* ... and one to copy a frame into its surface with (blit_targets) */
 	GLuint carry_from;              /* the display buffer's texture last sent out (target_carry()) */
 	unsigned pool_attached;         /* display buffers attached so far */
+	unsigned pool_ever;             /* ... and ever (glpool=boot) */
 	unsigned carry_n, carry_whole;  /* carries made, and how many of them were the whole picture (summary()) */
 	uint64_t carry_px;              /* ... and the pixels they copied */
 	GLuint program;                 /* the one in use, as CoreAnimation has it */
@@ -609,6 +610,12 @@ image_of(struct eagl *e, GLuint texture)
  * they were not redrawn -- Control Center blinking as it is pulled down and pushed away.
  */
 static unsigned pool_said;
+/*
+ * Boot-arg glpool=boot: only the first three display-sized surfaces are ever the pool. After the first sleep
+ * CoreAnimation attaches a new 1125x2250 surface almost every frame (lk26, lk29), and each was taken into the pool;
+ * with this they are mirrored instead, not carried into (2026-12-03).
+ */
+static int pool_boot_only;
 static void
 pool_leave(struct eagl *e, struct image *image, const char *how)
 {
@@ -4662,7 +4669,8 @@ my_attachImage(id self, SEL selector, unsigned long target, IOSurfaceRef surface
 	 * frame's end, and no upload of the surface now). Not a surface another texture here stands for already: two
 	 * imports of one memory are two resources to the library, which would not order one's draws before the other's reads.
 	 */
-	direct = direct_targets && image->width >= 1000 && image->height >= 2000 && e->pool_attached < 3 &&
+	bool admit = e->pool_attached < 3 && (!pool_boot_only || e->pool_ever < 3);
+	direct = direct_targets && image->width >= 1000 && image->height >= 2000 && admit &&
 	    !surface_elsewhere(e, image) && surface_shared(e, image);
 	if (!direct && (surface_mirrored(e, image) || !surface_shared(e, image))) {
 		surface_changed(e, image);              /* (what it adds up to now) */
@@ -4670,9 +4678,10 @@ my_attachImage(id self, SEL selector, unsigned long target, IOSurfaceRef surface
 	}
 	e->attaching += now_us() - began;
 	if ((image->mirror != 0 || direct) && image->width >= 1000 && image->height >= 2000) {
-		if (e->pool_attached < 3) {
+		if (admit) {
 			image->pool = true;             /* the display's buffers come first (surfaces 2, 4 and 22, say) */
 			e->pool_attached++;
+			e->pool_ever++;
 			box_whole(image->stale, image); /* (whatever it holds: carried whole the first time) */
 		}
 		if (pool_said++ < 40) {
@@ -4869,6 +4878,7 @@ install(void)
 				shown_zoom = shown_zoom < 1 ? 1 : shown_zoom;
 			}
 		}
+		pool_boot_only = strstr(arguments, "glpool=boot") != NULL;
 		share_surfaces = strstr(arguments, "glcopy=1") != NULL ? 0 : strstr(arguments, "glcopy=shown") != NULL ? SHARE_TARGETS :
 		    strstr(arguments, "glcopy=targets") != NULL ? SHARE_SHOWN : SHARE_SHOWN | SHARE_TARGETS;
 		blit_targets = strstr(arguments, "glblit=0") == NULL;

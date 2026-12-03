@@ -2376,3 +2376,9 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
   - **`glcopy=targets` (lk27):** works, but frames take 221 ms (median, against 5 ms), so it can't be the fix.
   - **Display-sized surfaces:** after the first sleep the boot-time display buffers are let go. From then on CoreAnimation attaches GL texture 1 to a new 1125x2250 surface almost every frame (lk26 surfaces 105, 108, 113 ..., lk29 104, 107, 112 ...). eagl admits each one into the display pool, "drawn in place". They carry no IOSurface values (`IOSurfaceCopyAllValues` empty, use count 0, lk29), so nothing marks them as the display's own buffers or as snapshots.
   - **Next:** keep these surfaces out of the pool, drawn through a library texture, and see whether the lock screen survives at normal frame times.
+- **lk30 (`glpool=boot`, new: only the first three display-sized surfaces ever join the pool, later ones mirrored
+  without carry):** clock in 1 of 4 wakes (no date), frames 2.9 ms median. That's no better than the baseline, so
+  pool admission alone is not it. Still open: what the CPU readback (`glcopy=targets`) does that
+  the in-place and mirror paths (with or without waiting) do not. The candidates left are the texture being the
+  library's own *at attach* (`surface_to_texture` fills it from the surface's memory; direct/mirror start from
+  whatever the GPU import holds), and the surface's memory being written by the CPU (CPU caches clean) as opposed to the GPU.
