@@ -2319,6 +2319,28 @@ screen sleeps after a few seconds, and taps do not keep it on). Note: this root 
 - `glcensus=1` (lk4): only functions 61 (edr) and 66 (lub) are skipped, once per frame each (display-level);
   every vcm (45, vibrancy over what is behind) and c4p (20, colour to alpha mask) draw is drawn by eagl's
   programs. First vcm: full screen, matrix rows ending in Rec. 709 luminance to alpha, bias 0.
-- Next: several baseline boots to put a rate on (1); for (3), trace the vcm draws of the widget in the steady
+- (Followed up in lk5-lk15 below.) Next at the time: several baseline boots to put a rate on (1); for (3), trace the vcm draws of the widget in the steady
   state against the fade (texture ids, mask sizes, blend state) to see why those labels end up transparent.
 
+
+## 2026-12-03: lock-screen glitches, lk5-lk15
+
+- **lk5/lk6 traces (`gltrace_place` on the widget band, `gltrace_look=1`):** the world-clock widget is drawn into
+  166x76 offscreens (program 3/29/54/5 chains, one per row) and then into a 915x600 offscreen for the whole
+  date + clock + widget block, composited at 117,261. No draw in the steady state writes the TOK/SYD rows
+  transparent: they are simply not among the draws.
+- **The group coverage path is not involved:** with `glframes=1`, lk9/lk10 logged 0 covered, 0 laid, 0 flattened in
+  every frame, including the wake fades. An eagl change that stopped scissored clears from counting as "fresh"
+  (suggested by a code read) made no difference, A/B over six wakes each (lk9 old, lk10 new). It was reverted.
+- `glenv=FD_MESA_DEBUG=flush` (lk8): no clock at all, labels as dots, so it isn't a missing-flush problem.
+- **Symptom (1), empty lock screen, every boot from lk8 to lk15** (lk11-lk14 with the old eagl;
+  lk12-lk14 also without AegirProxyApp, `phonetest --rm`), but not lk5-lk7. Killing PosterBoard (lk11) brought
+  the date and the widget back for one wake. PosterBoard rewrites its lock snapshot
+  (`PRBPosterExtensionDataStore/59/.../RuntimeSnapshot-lock.atx`, ASTC 4x4 1125x2250 in Apple's tiled order)
+  every boot, so it isn't a stale snapshot carried across boots.
+- **Widget placeholders:** lk5's first wake showed the TOK/SYD rows and the right-hand column as pale bars
+  (WidgetKit's redacted placeholder look), later wakes dropped them. The pale rectangle of symptom (1) is
+  480x192 px, a rectangular lock-screen widget's size. So (1) and (3) may be widget content arriving late or
+  not at all (chronod / the widget extension), not eagl drawing it wrong. Next: chronod's log for the
+  world-clock widget's timeline, and whether its extension is launched.
+- New `tools/bluerun/bluefind ROOT TEXT...` (iOS has no find; `%20` for spaces).
