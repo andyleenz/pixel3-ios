@@ -2424,3 +2424,7 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
   scored Clock/Date/Widget per snap.
 - Removed again (no effect): `glpool=boot`, `glcopy=offpool`, `glsleep`, the display-surface values log.
   `glcopy=shown|targets` stays.
+- lk46-lk48 (settled snaps at 6 s, 8 wakes each): baseline 7 of 8 (lk48); `glcopy=1` 3 of 8 (lk46); `glgroup=0`
+  5 of 7 (lk47). The failure that is left: clock and widget both missing, date drawn (once, widget there and
+  clock missing). The display goes dark ~8 s after the press whatever is tapped, so a later redraw could not be
+  checked. Lock screen parked here; the live widget's missing TOK/SYD columns stay open.
