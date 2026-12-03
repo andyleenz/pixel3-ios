@@ -33,6 +33,7 @@ It clones the built tree, applies the draft (and re-applies later patches on top
 - GPU: Adreno 630, SMMU at 0x5040000 (cb0 GPU, cb1 GMU); patches 0125-0128, 0136-0138, 0144 (zap), 0147 (resident GPU, presents by 2D blit).
 - SMC/SCM helper: `bsd/dev/blueline_scm.c` (0143). Bit-banged I2C: `blueline_touch.c` (0113).
 - Screenshots and scripted touches for tests: `bluesnap=`, `bluetouchscript=` (0146). Watchdog on by default (0148).
+- Daily test boot: `tools/daily.sh NAME [BOOTARG...]` (bluesh session + live console in work/test/NAME-live.txt; end with `tools/bluesh.py done`). Lock-screen check on it: `tools/wakescore.py OUT [--wakes N] [--at 6]` (snap 6 s after each wake; earlier lands in the fade).
 
 ## Report back
 What was found (with sources), the files, boot-args, expected log lines, the first test command, risks, and an honest estimate in hours.
