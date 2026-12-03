@@ -2382,3 +2382,25 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
   the in-place and mirror paths (with or without waiting) do not. The candidates left are the texture being the
   library's own *at attach* (`surface_to_texture` fills it from the surface's memory; direct/mirror start from
   whatever the GPU import holds), and the surface's memory being written by the CPU (CPU caches clean) as opposed to the GPU.
+
+## 2026-12-03: lock-screen glitches, lk31-lk35: it is frame pacing, not pixels
+
+| boot | boot-args | clock + date (4 wakes) | frame time |
+|---|---|---|---|
+| lk31 | `bluegpu_lazyclean=0` (kernel cleans + invalidates GPU-written surfaces at every submit) | 0 of 4, but the pale rectangle is gone | 6 ms |
+| lk32 | `bluegpu_lazyclean=0 glwait=1` | 0 of 4 (garbled text in one) | - |
+| lk33 | `glcopy=offpool` (new: display-sized targets outside the pool read back by the CPU) | 0 of 4 | 3 ms |
+| lk34 | `glpool=boot glcopy=offpool` (every display-sized target after the boot three read back) | 3 of 4 | 2.4 ms median, 189 ms p90 |
+| lk35 | `glsleep=200` (new: the normal in-place GPU path, each frame 200 ms longer) | **4 of 4** | 228 ms |
+
+- **lk35 settles what `glcopy=targets` was doing: it was slow.** The pixels, the CPU readback and cache coherency
+  are not the cause. The same in-place path that fails at 5 ms a frame shows the clock, date and widgets when
+  each frame is delayed.
+- The pale rectangle of symptom (1) is a separate, smaller thing: stale CPU-cache lines over a GPU-written
+  surface (gone with `bluegpu_lazyclean=0`, which costs ~1.2 s of cache cleaning per 5 s).
+- In both the bad and the slowed boot backboardd swaps for the whole lit period (lk25: 265-270 swaps per 5 s
+  window, lk35: 20). `SwapWait ... -> 0xe00002d5` appears equally in both.
+- Kernel facts read on the way: `kern.bluesnap` reads the flipped pool buffer through a cached kernel mapping
+  without invalidating it (only the "under" layer is flushed), and the GPU driver invalidates a GPU-written
+  import only at Mesa's CPU_PREP, not at an IOSurface lock by another reader.
+- New eagl switches, all off by default: `glcopy=offpool`, `glsleep=MS`.

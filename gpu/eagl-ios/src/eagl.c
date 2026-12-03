@@ -285,6 +285,7 @@ struct image {
 	uint32_t plane, seed;
 	GLsizei width, height;
 	bool pool;                      /* one of the display's buffers (the first three of its size): see target_carry() */
+	bool copy_only;                 /* (glcopy=offpool) display-sized but not the pool's: copied out by the processor */
 	/* (gldirect=1, pool buffers only) boxes x0, y0, x1, y1 in the framebuffer's pixels; empty when x0 >= x1 */
 	GLint stale[4];                 /* where the texture may differ from the last picture sent out (pool_sent()) */
 	GLint damage[4];                /* what this frame has drawn into it so far (damage_drawn()) */
@@ -616,6 +617,13 @@ static unsigned pool_said;
  * with this they are mirrored instead, not carried into (2026-12-03).
  */
 static int pool_boot_only;
+/*
+ * Boot-arg glcopy=offpool: a display-sized surface drawn into while the pool is full (a full-screen snapshot, say the
+ * lock screen's for PosterBoard: surface 105 in lk25/lk27) is drawn into a texture of the library's own and read back
+ * by the processor at the frame's end, as all are with glcopy=targets (lk33, 2026-12-03).
+ */
+static int copy_offpool;
+static unsigned frame_sleep_ms;         /* boot-arg glsleep=MS: each frame drawn in place or mirrored waits that long */
 static void
 pool_leave(struct eagl *e, struct image *image, const char *how)
 {
@@ -746,7 +754,7 @@ surface_mirrored(struct eagl *e, struct image *image)
 	if (image->target && panel_rows(surface)) {
 		return false;
 	}
-	if (!blit_targets || !(share_surfaces & SHARE_TARGETS) || !image->target || image->alpha_first ||
+	if (!blit_targets || !(share_surfaces & SHARE_TARGETS) || !image->target || image->copy_only || image->alpha_first ||
 	    image->format != GL_BGRA || image->type != GL_UNSIGNED_BYTE || image->plane != 0 ||
 	    (size_t)image->width != IOSurfaceGetWidth(surface) || (size_t)image->height != IOSurfaceGetHeight(surface)) {
 		return false;
@@ -779,7 +787,8 @@ surface_shared(struct eagl *e, struct image *image)
 	 * 16 pixels on (Wallet's 1326 x 1160 card art, rows of 5312 bytes, read as 5376 = the next 256):
 	 * those are copied. Rows of 4608 (1125 wide: the wallpaper, the snapshots) are read in place.
 	 */
-	if (!(share_surfaces & (image->target ? SHARE_TARGETS : SHARE_SHOWN)) || image->invert || image->alpha_first ||
+	if (!(share_surfaces & (image->target ? SHARE_TARGETS : SHARE_SHOWN)) || (image->target && image->copy_only) ||
+	    image->invert || image->alpha_first ||
 	    image->format != GL_BGRA || image->type != GL_UNSIGNED_BYTE ||
 	    (image->target && panel_rows(surface)) || (!image->target && IOSurfaceGetBytesPerRow(surface) % 256 != 0) ||
 	    image->plane != 0 || (size_t)image->width != IOSurfaceGetWidth(surface) ||
@@ -1630,6 +1639,9 @@ frame_end(struct eagl *e, bool finished)
 		}
 	}
 	waited = now_us();
+	if (frame_sleep_ms != 0 && in_place != 0) {
+		usleep(frame_sleep_ms * 1000u);  /* (glsleep=MS: as slow as a frame read back by the processor, lk35) */
+	}
 	for (unsigned i = 0; i < e->image_count; i++) {
 		if (e->images[i].target && e->images[i].drawn) {
 			copied += !e->images[i].shared;
@@ -4670,6 +4682,7 @@ my_attachImage(id self, SEL selector, unsigned long target, IOSurfaceRef surface
 	 * imports of one memory are two resources to the library, which would not order one's draws before the other's reads.
 	 */
 	bool admit = e->pool_attached < 3 && (!pool_boot_only || e->pool_ever < 3);
+	image->copy_only = copy_offpool && !admit && image->width >= 1000 && image->height >= 2000;
 	direct = direct_targets && image->width >= 1000 && image->height >= 2000 && admit &&
 	    !surface_elsewhere(e, image) && surface_shared(e, image);
 	if (!direct && (surface_mirrored(e, image) || !surface_shared(e, image))) {
@@ -4879,6 +4892,10 @@ install(void)
 			}
 		}
 		pool_boot_only = strstr(arguments, "glpool=boot") != NULL;
+		copy_offpool = strstr(arguments, "glcopy=offpool") != NULL;
+		if (strstr(arguments, "glsleep=") != NULL) {
+			frame_sleep_ms = (unsigned)strtoul(strstr(arguments, "glsleep=") + 8, NULL, 10);
+		}
 		share_surfaces = strstr(arguments, "glcopy=1") != NULL ? 0 : strstr(arguments, "glcopy=shown") != NULL ? SHARE_TARGETS :
 		    strstr(arguments, "glcopy=targets") != NULL ? SHARE_SHOWN : SHARE_SHOWN | SHARE_TARGETS;
 		blit_targets = strstr(arguments, "glblit=0") == NULL;
