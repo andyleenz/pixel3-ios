@@ -2404,3 +2404,8 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
   without invalidating it (only the "under" layer is flushed), and the GPU driver invalidates a GPU-written
   import only at Mesa's CPU_PREP, not at an IOSurface lock by another reader.
 - New eagl switches, all off by default: `glcopy=offpool`, `glsleep=MS`.
+- **Delay sweep:** `glsleep=40` (lk36): clock in 1 of 4 wakes. `glsleep=100` (lk37): 4 of 4, though the clock and
+  date are still faint (mid-fade) in the snaps 3 s after the wake. With 200 ms (lk35) they are fuller. So the
+  threshold is well above one refresh (16.7 ms): it looks like the wake fade advancing per frame drawn, not per
+  time elapsed. Next: where CoreAnimation gets a frame's time from (vsync notification values, frame-info
+  presentation times in SweetFramebuffer.cpp).
