@@ -41,7 +41,7 @@ APSL into the XNU patch series with notices kept, GPL or no licence as reference
 | GPS to locationd | hakios-xnu-kernel `userland/src/gnssfeed.m` (`CLSimulationManager`, `com.apple.locationd.simulation`) | MIT | Maps position |
 | Bluetooth audio | hakios-xnu-kernel `drivers/bluetooth/hakios.bthci.c` (answers Broadcom vendor commands locally), `userland/src/inject_bt.c` | APSL / MIT | AirPods A2DP |
 | Lock-screen glitches | ry-diffusion/Chlorophyll `patches/`, `docs/FIXES.md`: fd6 framebuffer-fetch barrier order, sysmem for draws that fetch a colour attachment (GMEM returns zeros), scissor, cleared DontCare attachments, GEM-handle purge retry | MIT (README; no LICENSE file: ask first) | per-fix phone checks |
-| Bold Text / SpringBoard on Metal | DC28088 NOTES 2026-11-27 (`metal_profile=1`, bicubic samplers as linear), Chlorophyll (`CI_USE_MTL_DAG_FOR_CIKL_SRC=0`, `CA_USE_CGTEXTUREDATA=0`) | BSD-2 / MIT | SpringBoard on GPU 3.5+ min |
+| Bold Text / SpringBoard on Metal | DC28088 NOTES 2026-11-27 (`metal_profile=1`, bicubic samplers as linear), Chlorophyll (`CI_USE_MTL_DAG_FOR_CIKL_SRC=0`, `CA_USE_CGTEXTUREDATA=0`) | BSD-2 / MIT | SpringBoard on GPU 3.5+ min. Here: works with SpringBoard in `bluemetal.procs` (bt1-bt3) |
 | Hotspot | hakios-xnu-kernel `userland/src/hotspot.c` (pf NAT via `pdp_ip0`) | MIT | Beta 0.8.1 |
 | Boot-args > 607 bytes | Bergamota 1145 + mkpayload: overflow in `/chosen`, merged by the kernel | MIT | in daily use |
 | Widgets "Waiting..." | Bergamota `tools/bergamotanet/lsplug.m` + 1155/1157 (per-pid sandbox container path) | MIT | widgets render |

@@ -2428,3 +2428,15 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
   5 of 7 (lk47). The failure that is left: clock and widget both missing, date drawn (once, widget there and
   clock missing). The display goes dark ~8 s after the press whatever is tapped, so a later redraw could not be
   checked. Lock screen parked here; the live widget's missing TOK/SYD columns stay open.
+
+## 2026-12-03: Bold Text works with SpringBoard on Metal (bt1-bt3)
+
+- `/usr/local/etc/bluemetal.procs` + `SpringBoard`, respring, then `prefset com.apple.Accessibility
+  EnhancedTextLegibilityEnabled true` and respring: SpringBoard keeps one pid (blueps, 25 s windows, 0 restarts),
+  ~31-39 % of a core in the first 35 s after a respring, ~1 % after. Lock screen date, widget and clock in bold,
+  the passcode screen and its keyboard in bold (bt3, as far as a test goes without the passcode).
+  Core Image gets a Metal device, so `CI::GLContext::init` (the NULL entry on EAGL) is never reached.
+- Each run restored the phone: Bold Text off, `bluemetal.procs` back to `mediaserverd` only, respring.
+  The opt-in stays off by default; to use Bold Text, add `SpringBoard` to `bluemetal.procs` first.
+- After every respring the lock screen shows PosterBoard's 9:41 until the first sleep (as before, Metal or GL).
+- Script: scratchpad `bold.sh NAME` (boot, opt in, respring, Bold Text, snaps + pids, restore).
