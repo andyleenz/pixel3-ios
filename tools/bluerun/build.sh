@@ -41,6 +41,10 @@ ENTITLEMENTS=apptest.ent sign out/apptest
 xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=16.0 -O2 -Wall -fobjc-arc \
 	-framework Foundation -framework MobileCoreServices -o out/openurl openurl.m
 ENTITLEMENTS=apptest.ent sign out/openurl
+# passadd (Objective-C): check a Wallet pass and add it to the pass library (tools/bluerun/passadd.m)
+xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=16.0 -O2 -Wall -Wextra -Wno-unused-parameter -fobjc-arc \
+	-framework Foundation -framework PassKit -o out/passadd passadd.m
+ENTITLEMENTS=passadd.ent sign out/passadd
 # mgq: MobileGestalt answers by key name (tools/bluerun/mgq.c)
 "${cc[@]}" -o out/mgq mgq.c -lMobileGestalt
 sign out/mgq
