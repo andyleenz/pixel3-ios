@@ -2608,3 +2608,10 @@ Daily boot (bluecell=1, bluesns=2, sweetmotion=0x77, kernel with 0301), screen i
 Wired memory flat (+3 MiB in 90 min), anonymous memory levels off at ~1.31 GiB, nothing compressed, idle CPU 18-22 %.
 No daemon restarts: the only crashes are FitnessWidget's 3 at boot; later execs are xpcproxy launches and the soak's own
 bluectl/blueps. An overnight run is still to do.
+
+## 2026-12-04: second soak (ov1), stopped at 80 min
+
+Wired jumped 650 -> 764 MiB in the first 10 min (sk1 stayed at ~628), then flat (767 at 80 min); anon 1.26 -> 1.37 GiB,
+9 MB compressed, idle CPU 18-25 %, 0 panics. One mediasetupd SIGBUS: pc = `_OBJC_METACLASS_$_NSMutableIndexSet`
+(a data address) from `+[NSIndexSet indexSetWithIndex:]` under `-[HMFMessageDispatcher index]`: a bad objc_msgSend
+target, i.e. corrupted memory or a stale page, not seen again. Overnight run deferred.
