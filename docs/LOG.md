@@ -2578,3 +2578,17 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
   Metal device from BlueMetal (ipsw dyld a2s on the SystemCryptex cache; otool on the staged FitnessWidget).
 - With Metal it was killed instead (mh11: SIGKILL, reason namespace 1 code 7, per-process memory limit): the Mesa
   stack does not fit a widget's budget. Left as is; it would need a smaller Metal footprint or a higher limit.
+
+## 2026-12-04: sensors on in the daily boot; a dropped GLINK packet stalled them (0301)
+
+- Daily boot + `bluesns=2 sweetmotion=0x77` and the fastrpcd/sensd jobs (`tools/sensors/launchd-add.py --sensd`
+  into launchd-tid.plist, backup `.bak-sns`): bc5-bc7 "0 sensors" (with and without the cellular bridge). SLPI up,
+  SEE published, but the DSP stopped making FastRPC calls 0.5-4 s after attach, each time at a different registry
+  file (fastrpcd's log: the last reply sent, never answered). Also once on 2026-12-03 (00:50 run, 227 calls).
+- Cause: `gl_rx_one` dropped a received packet when `kalloc_data(Z_NOWAIT)` failed, yet sent RX_DONE_REUSE, so a
+  FastRPC answer vanished. 0301: log the first 8, then allocate with Z_WAITOK (gl_lock is a mutex, threads only);
+  a FastRPC read idle 5 s with a message out logs the channel counters once (normal while the DSP is idle).
+- sn1: "no memory for a 16-byte packet without waiting" once, then 6 sensors. sn2 (11 min, screen off): the
+  same twice, recovered; motion services opened by backboardd; all processes 24-27 % of a core; 0 panics.
+- `tools/daily.sh` now boots with `bluesns=2 sweetmotion=0x77` (any `KEY=` given replaces that default).
+- FitnessWidget's 3 crashes per boot remain (no Metal for extensions, see above).
