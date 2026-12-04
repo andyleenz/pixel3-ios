@@ -2,7 +2,7 @@
 # daily.sh NAME [BOOTARG...]: the daily test boot (bluesh session, the iOS userland's tools, Touch ID, sensors,
 # Metal and camera pieces pushed) with extra boot-args, then waits until bluesh answers and starts the live console
 # (work/test/NAME-live.txt) and the link keepalive. bluecell=1: the cellular bridge, so CommCenter (the cellular job,
-# in work/test/launchd-tid.plist with wifid) runs instead of aborting every 15 s. bluesns=2 sweetmotion=0x77: sensors
+# in work/test/launchd-tid.plist with wifid; rebuild it with tools/launchd-daily.sh) runs instead of aborting every 15 s. bluesns=2 sweetmotion=0x77: sensors
 # (SLPI, fastrpcd + sensd jobs in the same list) to iOS. End the session with `tools/bluesh.py done`.
 # Logs: work/test/NAME.log (phonetest), work/test/NAME.txt (phonetest's own result, written at the end).
 set -u
