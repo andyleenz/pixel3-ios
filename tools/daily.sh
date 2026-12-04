@@ -1,7 +1,8 @@
 #!/bin/zsh
 # daily.sh NAME [BOOTARG...]: the daily test boot (bluesh session, the iOS userland's tools, Touch ID, sensors,
 # Metal and camera pieces pushed) with extra boot-args, then waits until bluesh answers and starts the live console
-# (work/test/NAME-live.txt) and the link keepalive. End the session with `tools/bluesh.py done`.
+# (work/test/NAME-live.txt) and the link keepalive. bluecell=1: the cellular bridge, so CommCenter (the cellular job,
+# in work/test/launchd-tid.plist with wifid) runs instead of aborting every 15 s. End the session with `tools/bluesh.py done`.
 # Logs: work/test/NAME.log (phonetest), work/test/NAME.txt (phonetest's own result, written at the end).
 set -u
 cd "${0:A:h}/.."
@@ -80,7 +81,7 @@ tools/phonetest.sh --name "$name" \
 	--run /usr/local/bin/bluesh \
 	--run-timeout 7200 \
 	--grep 'BLUE SNS|SWEET MESA|SWEET AKS: Touch|sweetfpcd|fpcd|BKDM|biometrickitd|SWEET RPMB|BLUE PMEM|BLUE FPC|qseeprobe|BLUE BL|BLUE BT|BLUE BTBR|BLUE BTNUB|SWEET Sandbox|BLUE CAM: software|SWEET AKS: (load|save|create|system)|MKB_INIT|tears|Kernel doesn|BLUEVT|BLUE CAM: stream|BLUEGPU UAPI: pool|BLUE CAM: dev|rpool|rmtfs|SND|DRAM|panic|memsize|SWEET MOTION' \
-	blueapps=1 sweetusb=2 bluepasscode=2 bluewifi=6 bluewifi_step=4 bluewifi_watch=0 bluepmem=1 sweettouchid=1 "$@" > "work/test/$name.log" 2>&1 &
+	blueapps=1 sweetusb=2 bluepasscode=2 bluewifi=6 bluewifi_step=4 bluewifi_watch=0 bluecell=1 bluepmem=1 sweettouchid=1 "$@" > "work/test/$name.log" 2>&1 &
 until grep -q "] RAM boot" "work/test/$name.log" 2>/dev/null; do sleep 5; done
 tools/bluesh.py wait 600 || exit 1
 tools/usb-live.py "work/test/$name-live.txt" --secs 7100 --stamp > /dev/null 2>&1 &

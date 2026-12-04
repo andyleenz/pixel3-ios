@@ -2556,3 +2556,17 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
   daemons (backup `.bak-wifid`). The ADT already has the `wlan` node its `_LimitLoadToDeviceTree` needs.
 - bc2: wifid up 8 s after SpringBoard; after the first unlock the known network joined by itself (DHCP address,
   router, default route on en0), and the screen locked by itself again.
+
+## 2026-12-04: CommCenter runs in the daily boot (bridge + cellular job)
+
+- Without the bridge CommCenter aborts ("Unable to communicate with AppleBaseband driver", right after it picks
+  `overrides_D22.plist`; run by hand in bc3). MobileGestalt does not steer it: CacheExtra `BasebandChipset` ""
+  is read, `telephony` stays true (computed), still 7 aborts in 2 min.
+- With `bluecell=1` the ADT has `/baseband`, so launchd wants the cellular job `com.apple.CommCenter`
+  (`_LimitLoadToDeviceTree baseband`), which the daily list lacked. Added it (from
+  `tools/launchd-build.py OUT com.apple.wifid com.apple.CommCenter`; 493 daemons, backup `.bak-cc`). The two
+  CommCenter jobs exclude each other by the ADT, so the one list serves boots with and without the bridge.
+  Mav17 is still in the phone's preboot path from cell4.
+- bc4 (`bluecell=1`, 11 min, screen off): CommCenter[83] up from boot, 0 restarts, 0 crashes; QMUX 347 frames in,
+  466 out. All processes 27-29 % of a core (kernel_task 6 %, wifid 2 %). vmd stays out (DENY).
+- `tools/daily.sh` now boots with `bluecell=1`.
