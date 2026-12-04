@@ -24,7 +24,7 @@ boot test. These are plans, not results: the tracker and LOG.md record only what
 | Face ID, Apple Pay, NFC, USB host | not worth it | no Secure Enclave / TrueDepth (Face ID: Touch ID above instead) | - |
 
 Also: memory pressure is normal with Camera open since 0248 (XNU 3.3 GiB, was 2.2 GiB; warning before), but
-Photos' thumbnail job still does not run; overnight soak (wired memory, BO pool, daemon restarts); app
+Photos' thumbnail job still does not run; 100-min idle soak clean (sk1: wired 628 MiB flat, 0 restarts, 0 panics), overnight soak left; app
 reinstall does not work.
 
 ## Leads from other ports (survey 2026-12-02)
@@ -48,7 +48,7 @@ APSL into the XNU patch series with notices kept, GPL or no licence as reference
 
 ## Order
 
-1. Overnight soak (the L23A test is moot: stock DT has one 3.3 V rail).
+1. Overnight soak (100-min sk1 clean; the L23A test is moot: stock DT has one 3.3 V rail).
 2. Camera sensor frames in apps, then Photos.
 3. Thermals.
 4. 5 GHz, radio in the default boot.

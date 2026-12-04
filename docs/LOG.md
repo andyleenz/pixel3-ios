@@ -2592,3 +2592,19 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
   same twice, recovered; motion services opened by backboardd; all processes 24-27 % of a core; 0 panics.
 - `tools/daily.sh` now boots with `bluesns=2 sweetmotion=0x77` (any `KEY=` given replaces that default).
 - FitnessWidget's 3 crashes per boot remain (no Metal for extensions, see above).
+
+## 2026-12-04: 100-minute idle soak on the daily boot (sk1)
+
+Daily boot (bluecell=1, bluesns=2, sweetmotion=0x77, kernel with 0301), screen idle, `tools/soak.sh sk1`
+(new: memory, compressor, all-process CPU, exec/crash/panic counts every 10 min; ends the session).
+
+| min | free MiB | wired MiB | anon MiB | compressed | CPU % of a core | execs | crashes | panics |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 33 | 606 | 831 | 0 | 497 (start-up) | 313 | 3 | 0 |
+| 10 | 96 | 625 | 1260 | 0 | 29 | 373 | 3 | 0 |
+| 50 | 40 | 626 | 1302 | 0 | 21 | 407 | 3 | 0 |
+| 100 | 40 | 628 | 1311 | 0 | 19 | 442 | 3 | 0 |
+
+Wired memory flat (+3 MiB in 90 min), anonymous memory levels off at ~1.31 GiB, nothing compressed, idle CPU 18-22 %.
+No daemon restarts: the only crashes are FitnessWidget's 3 at boot; later execs are xpcproxy launches and the soak's own
+bluectl/blueps. An overnight run is still to do.
