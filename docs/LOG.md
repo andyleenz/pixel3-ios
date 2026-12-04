@@ -2570,3 +2570,11 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
 - bc4 (`bluecell=1`, 11 min, screen off): CommCenter[83] up from boot, 0 restarts, 0 crashes; QMUX 347 frames in,
   466 out. All processes 27-29 % of a core (kernel_task 6 %, wifid 2 %). vmd stays out (DENY).
 - `tools/daily.sh` now boots with `bluecell=1`.
+
+## 2026-12-04: FitnessWidget's 3 crashes per boot: "GPU not available"
+
+- SIGTRAP is Swift `assertionFailure` ("Fatal error: GPU not available", `FitnessWidgetDataProvider.swift`) in a
+  `dispatch_once` reached from WidgetKit, right after `MTLCreateSystemDefaultDevice` returns nil: extensions get no
+  Metal device from BlueMetal (ipsw dyld a2s on the SystemCryptex cache; otool on the staged FitnessWidget).
+- With Metal it was killed instead (mh11: SIGKILL, reason namespace 1 code 7, per-process memory limit): the Mesa
+  stack does not fit a widget's budget. Left as is; it would need a smaller Metal footprint or a higher limit.
