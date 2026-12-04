@@ -2615,3 +2615,19 @@ Wired jumped 650 -> 764 MiB in the first 10 min (sk1 stayed at ~628), then flat 
 9 MB compressed, idle CPU 18-25 %, 0 panics. One mediasetupd SIGBUS: pc = `_OBJC_METACLASS_$_NSMutableIndexSet`
 (a data address) from `+[NSIndexSet indexSetWithIndex:]` under `-[HMFMessageDispatcher index]`: a bad objc_msgSend
 target, i.e. corrupted memory or a stale page, not seen again. Overnight run deferred.
+
+## 2026-12-04: Bluetooth audio (A2DP) to a speaker (bt1)
+
+- Daily boot ph1, a Bluetooth speaker paired in Settings, but sound stayed on the phone and Control Center listed only
+  Speaker. btup's packet log: SDP, AVCTP (BTAvrcp ran), HFP's RFCOMM and AVDTP all worked over ACL handle 2:
+  DISCOVER, GET_ALL_CAPS (SBC), SET_CONFIG, OPEN accepted and the media channel opened; no START.
+- Cause: on 2026-11-23 (c1449ab) BTAudioHALPlugin was turned off, because without bluetoothd it reconnected in a loop
+  (mediaserverd + launchd ~1.2 cores). On this phone its Info.plist had empty CFPlugInFactories/CFPlugInTypes, so
+  mediaserverd never loaded it; mediaserverd's route discovery had no Bluetooth endpoints.
+- Fix: Apple's Info.plist put back (the phone's system volume) and mediaserverd restarted: the speaker shows up as a
+  Bluetooth endpoint, it is selectable in Control Center's output picker and music plays through it (checked by ear).
+  mediaserverd stays idle (bluetoothd runs by default since 0265). `tools/iosroot-tweaks.py` now keeps the plugin
+  and puts it back from HAL.disabled.
+- bluetoothd logged "connection handle 0x0000 is invalid, ignoring ACL packet" for the WCN3990's own debug log, which
+  comes as ACL on handle 0x2EDC (Linux hci_qca's QCA_DEBUG_HANDLE). btup now drops those (counted in its stats).
+- Note: btup's launchd job is LaunchOnlyOnce; after a kill, `btup --restart` brings the bridge back.

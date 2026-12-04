@@ -19,10 +19,9 @@ NOTES.md; the code here is our own):
   audio/media     RedwoodAudio.driver (audio/redwood-hal, built with its
                   build.sh) installed in System/Library/Audio/Plug-Ins/HAL;
                   VirtualAudio kept (mediaserverd needs it), and put back if
-                  an older run moved it aside; BTAudioHALPlugin.driver moved
-                  to HAL.disabled (Bluetooth audio not done yet; without
-                  bluetoothd the plugin retried its connection in a loop, ~1.2 cores of mediaserverd
-                  and launchd at idle, LOG.md 2026-11-23); MediaToolbox's
+                  an older run moved it aside; BTAudioHALPlugin.driver kept (put
+                  back from HAL.disabled: bluetoothd runs by default since 0265,
+                  so the plugin no longer spins; A2DP to a speaker, bt1); MediaToolbox's
                   StartRecorderServer key removed again (it gates the camera
                   capture servers too)
   SpringBoard     no watchdogs (CPU rendering is slow), launch watchdogs x20,
@@ -260,12 +259,12 @@ def audio_media(root):
         os.makedirs(hal, exist_ok=True)
         shutil.move(aside, hal)
         print('VirtualAudio.plugin put back')
+    # Bluetooth audio: an older run moved the plugin aside (it spun without bluetoothd); put it back.
     bt = os.path.join(root, 'System/Library/Audio/Plug-Ins/HAL/BTAudioHALPlugin.driver')
-    if os.path.isdir(bt):
-        bt_aside = os.path.join(root, 'System/Library/Audio/Plug-Ins/HAL.disabled')
-        os.makedirs(bt_aside, exist_ok=True)
-        shutil.move(bt, bt_aside)
-        print('BTAudioHALPlugin.driver moved aside (Bluetooth audio not working yet)')
+    bt_aside = os.path.join(root, 'System/Library/Audio/Plug-Ins/HAL.disabled/BTAudioHALPlugin.driver')
+    if os.path.isdir(bt_aside) and not os.path.exists(bt):
+        shutil.move(bt_aside, bt)
+        print('BTAudioHALPlugin.driver put back (Bluetooth audio)')
     driver = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../audio/redwood-hal/out/RedwoodAudio.driver')
     if os.path.isdir(driver):
         dest = os.path.join(root, 'System/Library/Audio/Plug-Ins/HAL/RedwoodAudio.driver')

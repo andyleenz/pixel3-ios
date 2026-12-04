@@ -302,7 +302,7 @@ static int download(const char *what, const uint8_t *b, size_t n, int mode)
 /* ---- bridge ---- */
 
 static int bfd = -1;
-static unsigned long n_host, n_ctrl, n_fixed, n_local, n_ibs, n_stray, n_inq, n_inq_res, n_conn_req;
+static unsigned long n_dbg, n_host, n_ctrl, n_fixed, n_local, n_ibs, n_stray, n_inq, n_inq_res, n_conn_req;
 static uint16_t last_op;
 static uint8_t last_sub;
 static int logged;
@@ -397,6 +397,12 @@ static size_t h4_len(const uint8_t *b, size_t n);
 static void ctrl_pkt(uint8_t *b, size_t n)
 {
 	n_ctrl++;
+	/* the controller's own debug log arrives as ACL on handle 0x2EDC (Linux hci_qca: QCA_DEBUG_HANDLE); bluetoothd
+	   has no such connection and logged "connection handle ... is invalid, ignoring ACL packet" for each (bt1) */
+	if (b[0] == 0x02 && n >= 3 && (b[1] | b[2] << 8) == 0x2edc) {
+		n_dbg++;
+		return;
+	}
 	if (b[0] == 0x04 && (b[1] == 0x02 || b[1] == 0x22 || b[1] == 0x2f)) n_inq_res++;
 	if (b[0] == 0x04 && b[1] == 0x04) n_conn_req++;
 	blog("ctrl <", b, n);
@@ -519,8 +525,8 @@ static int bridge(void)
 		if (now() > t_stat) {
 			t_stat = now() + 60;
 			printf("btup: bridge: %lu host packets, %lu controller packets, %lu local answers, %lu fixed, %lu IBS, "
-			    "%lu stray bytes, %lu inquiries, %lu inquiry results, %lu connection requests\n", n_host, n_ctrl,
-			    n_local, n_fixed, n_ibs, n_stray, n_inq, n_inq_res, n_conn_req);
+			    "%lu stray bytes, %lu inquiries, %lu inquiry results, %lu connection requests, %lu debug packets dropped\n", n_host, n_ctrl,
+			    n_local, n_fixed, n_ibs, n_stray, n_inq, n_inq_res, n_conn_req, n_dbg);
 		}
 		if (!busy) usleep(2000);
 	}
