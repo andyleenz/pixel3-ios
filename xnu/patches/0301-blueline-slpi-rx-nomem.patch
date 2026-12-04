@@ -1,0 +1,61 @@
+blueline: SLPI GLINK receive no longer drops a packet when a non-waiting allocation fails (RX_DONE_REUSE was
+still sent, so a lost FastRPC answer left fastrpcd waiting for good: bc5-bc7, the DSP stopped calling seconds after
+attach). Logs the first 8 such failures, then waits for the memory. A FastRPC read that waits 5 s with a message
+outstanding logs the channel's counters once per stall.
+
+--- a/bsd/dev/blueline_slpi.c
++++ b/bsd/dev/blueline_slpi.c
+@@ -623,7 +623,7 @@
+ static LCK_MTX_DECLARE(gl_lock, &sns_grp);
+ static struct {
+ 	vm_offset_t desc, tx, rx;
+-	uint32_t tx_len, rx_len, next_iid, unknown, other_open, tx_waits, tx_drops, read_notifs;
++	uint32_t tx_len, rx_len, next_iid, unknown, other_open, tx_waits, tx_drops, read_notifs, rx_nomem;
+ 	bool version_done, up;
+ 	thread_t thread;
+ } gl;
+@@ -984,6 +984,17 @@
+ 		if (!left) {
+ 			uint32_t plen = MIN(ch->rxoff, GL_MAX_PKT);
+ 			struct gl_pkt *pk = kalloc_data(sizeof(*pk) + plen, Z_NOWAIT);
++			if (!pk) {
++				/*
++				 * Was dropped here with RX_DONE_REUSE still sent: a lost FastRPC answer left fastrpcd
++				 * waiting for good (bc5-bc7: the DSP stopped calling seconds after attach). gl_lock is
++				 * a mutex and this runs on threads only: wait for the memory.
++				 */
++				if (gl.rx_nomem++ < 8) {
++					printf("BLUE SNS: glink: %s: no memory for a %u-byte packet without waiting\n", ch->name, plen);
++				}
++				pk = kalloc_data(sizeof(*pk) + plen, Z_WAITOK);
++			}
+ 			if (pk) {
+ 				pk->next = NULL;
+ 				pk->ch = c;
+@@ -1987,7 +1998,25 @@
+ 			lck_mtx_unlock(&frpc_lock);
+ 			return EWOULDBLOCK;
+ 		}
+-		error = msleep(&frpc, &frpc_lock, PCATCH | PZERO, "fastrpc", NULL);
++		struct timespec ts = { .tv_sec = 5, .tv_nsec = 0 };
++		uint32_t answers = frpc.answers;
++		error = msleep(&frpc, &frpc_lock, PCATCH | PZERO, "fastrpc", &ts);
++		if (error == EWOULDBLOCK) {
++			/* Unlocked reads of the GLINK counters (gl_lock comes before frpc_lock): a report only. */
++			static uint32_t reported = UINT32_MAX;
++			if (frpc.answers == answers && frpc.sent != reported) {
++				int busy = 0;
++				for (int i = 0; i < gch[CH_FASTRPC].nri; i++) {
++					busy += gch[CH_FASTRPC].ri[i].busy;
++				}
++				reported = frpc.sent;
++				printf("BLUE SNS: fastrpc: no answer for 5 s: %u messages, %u answers, %u dropped; glink fastrpc "
++				    "tx %u rx %u fails %u, SLPI intents %d (%d busy); FIFO waits %u drops %u, no memory %u\n",
++				    frpc.sent, frpc.answers, frpc.dropped, gch[CH_FASTRPC].tx_pkts, gch[CH_FASTRPC].rx_pkts,
++				    gch[CH_FASTRPC].tx_fails, gch[CH_FASTRPC].nri, busy, gl.tx_waits, gl.tx_drops, gl.rx_nomem);
++			}
++			error = 0;
++		}
+ 		if (error) {
+ 			lck_mtx_unlock(&frpc_lock);
+ 			return error;

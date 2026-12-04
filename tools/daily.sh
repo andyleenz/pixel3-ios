@@ -2,13 +2,15 @@
 # daily.sh NAME [BOOTARG...]: the daily test boot (bluesh session, the iOS userland's tools, Touch ID, sensors,
 # Metal and camera pieces pushed) with extra boot-args, then waits until bluesh answers and starts the live console
 # (work/test/NAME-live.txt) and the link keepalive. bluecell=1: the cellular bridge, so CommCenter (the cellular job,
-# in work/test/launchd-tid.plist with wifid) runs instead of aborting every 15 s. End the session with `tools/bluesh.py done`.
+# in work/test/launchd-tid.plist with wifid) runs instead of aborting every 15 s. bluesns=2 sweetmotion=0x77: sensors
+# (SLPI, fastrpcd + sensd jobs in the same list) to iOS. End the session with `tools/bluesh.py done`.
 # Logs: work/test/NAME.log (phonetest), work/test/NAME.txt (phonetest's own result, written at the end).
 set -u
 cd "${0:A:h}/.."
 name=${1:?usage: tools/daily.sh NAME [BOOTARG...]}; shift
 pkill -f tools/usb-live.py
-cell=(bluecell=1); case " $* " in *" bluecell="*) cell=();; esac    # bluecell=0 given: no bridge
+# On by default; giving KEY=VALUE yourself replaces that default (e.g. bluecell=0, bluesns=0).
+cell=(); for d in bluecell=1 bluesns=2 sweetmotion=0x77; do case " $* " in *" ${d%%=*}="*) ;; *) cell+=("$d") ;; esac; done
 caffeinate -i -t 7200 > /dev/null 2>&1 &
 tools/phonetest.sh --name "$name" \
 	--push work/test/inputs/bluemetal.procs:/usr/local/etc/bluemetal.procs \
