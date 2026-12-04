@@ -1,0 +1,36 @@
+blueline: bluediag & 16 asks the modem over DIAG CMD why the radio stays offline: CM_STATE_INFO (subsys 15
+cmd 0: operating mode as CM sees it) and NV_READ 453 (FTM mode). bluediag & 32 also sends DIAG_CONTROL_F
+MODE_ONLINE_F and asks CM again.
+
+--- a/bsd/dev/blueline_wifi.c
++++ b/bsd/dev/blueline_wifi.c
+@@ -1596,7 +1596,8 @@
+ static struct {
+ 	bool on, masks_sent, cmd_seen, cmds_sent;
+ 	uint32_t lines, dropped, frames, node, port, cmd_node, cmd_port, features, registers;
+-	uint32_t opts;	/* bluediag: 1 on, | 2 no masks/mode/buffering packets, | 4 no CMD commands, | 8 all-enabled masks */
++	uint32_t opts;	/* bluediag: 1 on, | 2 no masks/mode/buffering packets, | 4 no CMD commands, | 8 all-enabled masks,
++			 * | 16 CM state + NV 453 queries, | 32 also DIAG_CONTROL online (0302) */
+ 	uint32_t level;	/* bluediag_level: the F3 levels CNTL and CMD masks enable (0x1e; 0: CMD sends no 0x7d) */
+ } dg;
+ 
+@@ -1653,6 +1654,19 @@
+ 	}
+ 	(void)qrtr_send(Q_DATA, DIAG_CMD_PORT, dg.cmd_node, dg.cmd_port, events, sizeof(events));
+ 	printf("BLUELINE DIAG: cmd: build id, all F3 masks %#x -> %u:%#x\n", dg.level, dg.cmd_node, dg.cmd_port);
++	if (dg.opts & 16u) {	/* 0302: why the radio stays offline, as libqcdm asks */
++		uint8_t cm[4] = { 0x4b, 0x0f, 0x00, 0x00 };	/* SUBSYS CM, CM_STATE_INFO: call state, oprt mode, ... */
++		static uint8_t nv[133] = { 0x26, 0xc5, 0x01 };	/* NV_READ_F item 453 NV_FTM_MODE_I (read only) */
++		uint8_t online[3] = { 0x29, 0x04, 0x00 };	/* DIAG_CONTROL_F MODE_ONLINE_F (no flash write: rmtfs drops) */
++
++		(void)qrtr_send(Q_DATA, DIAG_CMD_PORT, dg.cmd_node, dg.cmd_port, cm, sizeof(cm));
++		(void)qrtr_send(Q_DATA, DIAG_CMD_PORT, dg.cmd_node, dg.cmd_port, nv, sizeof(nv));
++		if (dg.opts & 32u) {
++			(void)qrtr_send(Q_DATA, DIAG_CMD_PORT, dg.cmd_node, dg.cmd_port, online, sizeof(online));
++			(void)qrtr_send(Q_DATA, DIAG_CMD_PORT, dg.cmd_node, dg.cmd_port, cm, sizeof(cm));
++		}
++		printf("BLUELINE DIAG: cmd: CM state, NV 453%s\n", (dg.opts & 32u) ? ", DIAG online, CM state" : "");
++	}
+ }
+ 
+ static void
