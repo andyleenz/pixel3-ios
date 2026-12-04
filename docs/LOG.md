@@ -2640,3 +2640,12 @@ target, i.e. corrupted memory or a stale page, not seen again. Overnight run def
   accepted Chromium's test pass (`ios/web/test/data/testpass.pkpass`, BSD; Apple WWDR chain, signed 2013, cert long
   expired), `addPasses` -> status 0, stored in Passes/Cards. Wallet shows it with its PDF417 barcode
   ([screenshot](screenshots/2026-12-04-wallet-pass.png)).
+
+## 2026-12-04: Photos' Library grid draws; debug env left out of the daily boot
+
+- ph1: the All Photos grid stayed black for 8+ s after launch, then thumbnails appeared (one with a pink patch; was
+  "black grid on a new library"). The daily boot still pushed mem10's `bluemetal.env` (BLUE_METAL_LOG,
+  SHENG_LOG_GPU, NATIVE_METAL_TEXTURE_LOG, NATIVE_METAL_DUMP_DONE for MobileSlideShow: per-surface dumps).
+- daily.sh now pushes an empty `tools/daily-bluemetal.env`. Photos relaunched without it: thumbnails drawn within
+  3 s (pixel count of the grid rows; screenshots not committed: personal photos). Left: the pink patch, glitches
+  while scrolling.

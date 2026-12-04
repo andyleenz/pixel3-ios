@@ -50,7 +50,7 @@ tools/phonetest.sh --name "$name" \
 	--mkdir /usr/local/share/bt \
 	--push work/fw/bt/crbtfw21.tlv:/usr/local/share/bt/crbtfw21.tlv:644 \
 	--push work/fw/bt/crnv21.bin:/usr/local/share/bt/crnv21.bin:644 \
-	--push work/test/inputs/bluemetal-tl.env:/usr/local/etc/bluemetal.env:644 \
+	--push tools/daily-bluemetal.env:/usr/local/etc/bluemetal.env:644 \
 	--push tools/qsee/out/qseeprobe:/usr/local/bin/qseeprobe:755 \
 	--mkdir /usr/local/share/fpc \
 	--push work/fw/fpc/cmnlib64.b00:/usr/local/share/fpc/cmnlib64.b00:644 \
