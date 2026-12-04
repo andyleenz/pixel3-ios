@@ -1,4 +1,4 @@
-# Roadmap (2026-12-02)
+# Roadmap (2026-12-04)
 
 The areas not yet working, with the cheapest known route for each. Estimates assume the 1-3 min automated
 boot test. These are plans, not results: the tracker and LOG.md record only what was shown.
@@ -24,7 +24,7 @@ boot test. These are plans, not results: the tracker and LOG.md record only what
 | Face ID, Apple Pay, NFC, USB host | not worth it | no Secure Enclave / TrueDepth (Face ID: Touch ID above instead) | - |
 
 Also: memory pressure is normal with Camera open since 0248 (XNU 3.3 GiB, was 2.2 GiB; warning before), but
-Photos' thumbnail job still does not run; overnight soak (wired memory, BO pool, daemon restarts); battery shows charging after unplug; app
+Photos' thumbnail job still does not run; overnight soak (wired memory, BO pool, daemon restarts); app
 reinstall does not work.
 
 ## Leads from other ports (survey 2026-12-02)
