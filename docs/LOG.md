@@ -2649,3 +2649,12 @@ target, i.e. corrupted memory or a stale page, not seen again. Overnight run def
 - daily.sh now pushes an empty `tools/daily-bluemetal.env`. Photos relaunched without it: thumbnails drawn within
   3 s (pixel count of the grid rows; screenshots not committed: personal photos). Left: the pink patch, glitches
   while scrolling.
+
+## 2026-12-04: Untethered daily boot (sa1)
+
+- `phonetest.sh --flash` / `daily.sh --flash NAME`: the daily push (68 entries, 186 MB, applied before launchd and
+  kept on userdata), then the shim flashed to `boot_a`, slot A active, reboot; no bluesh session, so nothing sends
+  the phone back to recovery. The phone came up in iOS without the Mac and was used by hand (power-off menu reached).
+- ABL lowers slot A's retry count each boot (nothing marks it successful; the GPT bit stays untouched, userdata-only
+  rule): after ~7 boots it falls back to slot B's recovery. Another `--flash` run or `fastboot --set-active=a` resets it.
+- Seen by hand: the power-off slider's background is purple (a blur/backdrop material drawn wrong).

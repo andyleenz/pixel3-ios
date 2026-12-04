@@ -252,8 +252,8 @@ Rough outline; [docs/LOG.md](docs/LOG.md) has the details and the reasons.
 4. **iOS root:** `sudo tools/mkiosroot.sh OS.dmg SYSTEMOS.dmg APPOS.dmg work/ios-root.img` from the
    iPhone X 16.7.16 IPSW, then sparse it (`tools/img2simg.py`) and `fastboot flash userdata` (this erases
    Android's data).
-5. **Boot:** `tools/fbboot.sh p2-shim/out/shim.img`, or flash the shim to `boot_a` and
-   `fastboot --set-active=a`. For logs, switch to slot B, boot recovery with ADB on, and run
+5. **Boot:** `tools/fbboot.sh p2-shim/out/shim.img`, or `tools/daily.sh --flash NAME` (shim to `boot_a`,
+   slot A active: iOS at power-on without the Mac). For logs, switch to slot B, boot recovery with ADB on, and run
    `tools/phone.sh log`.
 
 ## Credits

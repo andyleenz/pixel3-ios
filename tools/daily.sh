@@ -1,5 +1,5 @@
 #!/bin/zsh
-# daily.sh NAME [BOOTARG...]: the daily test boot (bluesh session, the iOS userland's tools, Touch ID, sensors,
+# daily.sh [--flash] NAME [BOOTARG...]: the daily test boot (bluesh session, the iOS userland's tools, Touch ID, sensors,
 # Metal and camera pieces pushed) with extra boot-args, then waits until bluesh answers and starts the live console
 # (work/test/NAME-live.txt) and the link keepalive. bluecell=1: the cellular bridge, so CommCenter (the cellular job,
 # in work/test/launchd-tid.plist with wifid; rebuild it with tools/launchd-daily.sh) runs instead of aborting every 15 s. bluesns=2 sweetmotion=0x77: sensors
@@ -7,7 +7,11 @@
 # Logs: work/test/NAME.log (phonetest), work/test/NAME.txt (phonetest's own result, written at the end).
 set -u
 cd "${0:A:h}/.."
-name=${1:?usage: tools/daily.sh NAME [BOOTARG...]}; shift
+# --flash: the same boot flashed to boot_a for use without the Mac: no bluesh session (it reboots to recovery when
+# it ends) and no live console; the phone stays in iOS across restarts (phonetest.sh --flash).
+mode=(--run /usr/local/bin/bluesh --run-timeout 7200)
+[ "${1:-}" = --flash ] && { mode=(--flash); shift; }
+name=${1:?usage: tools/daily.sh [--flash] NAME [BOOTARG...]}; shift
 pkill -f tools/usb-live.py
 # On by default; giving KEY=VALUE yourself replaces that default (e.g. bluecell=0, bluesns=0).
 cell=(); for d in bluecell=1 bluesns=2 sweetmotion=0x77; do case " $* " in *" ${d%%=*}="*) ;; *) cell+=("$d") ;; esac; done
@@ -81,10 +85,10 @@ tools/phonetest.sh --name "$name" \
 	--push tools/sensors/out/sensd:/usr/local/bin/sensd:755 \
 	--push tools/fpc/out/bgrun:/usr/local/bin/bgrun:755 \
 	--mkdir /private/var/local/hexagon:755 \
-	--run /usr/local/bin/bluesh \
-	--run-timeout 7200 \
+	"${mode[@]}" \
 	--grep 'BLUE SNS|SWEET MESA|SWEET AKS: Touch|sweetfpcd|fpcd|BKDM|biometrickitd|SWEET RPMB|BLUE PMEM|BLUE FPC|qseeprobe|BLUE BL|BLUE BT|BLUE BTBR|BLUE BTNUB|SWEET Sandbox|BLUE CAM: software|SWEET AKS: (load|save|create|system)|MKB_INIT|tears|Kernel doesn|BLUEVT|BLUE CAM: stream|BLUEGPU UAPI: pool|BLUE CAM: dev|rpool|rmtfs|SND|DRAM|panic|memsize|SWEET MOTION' \
 	blueapps=1 sweetusb=2 bluepasscode=2 bluewifi=6 bluewifi_step=4 bluewifi_watch=0 "${cell[@]}" bluepmem=1 sweettouchid=1 "$@" > "work/test/$name.log" 2>&1 &
+if [ "${mode[1]}" = --flash ]; then wait $!; tail -1 "work/test/$name.log"; exit; fi
 until grep -q "] RAM boot" "work/test/$name.log" 2>/dev/null; do sleep 5; done
 tools/bluesh.py wait 600 || exit 1
 tools/usb-live.py "work/test/$name-live.txt" --secs 7100 --stamp > /dev/null 2>&1 &

@@ -4,7 +4,7 @@
 #   tools/phonetest.sh [--quick] [--name NAME] [--grep REGEX] [--wait MIN]
 #                      [--push LOCAL:DEVPATH[:MODE[:UID:GID]]]... [--rm DEVPATH]...
 #                      [--mkdir DEVPATH[:MODE[:UID:GID]]]...
-#                      [--run 'DEVPATH[,ARG...]'] [--run-timeout S] [--end recovery|fastboot]
+#                      [--run 'DEVPATH[,ARG...]'] [--run-timeout S] [--end recovery|fastboot] [--flash]
 #                      [BOOT-ARGS...]
 #
 #   --quick   rebuild the kernel first (tools/build-xnu.sh --quick)
@@ -25,6 +25,13 @@
 #             (bluerun_end=reboot), or at SpringBoard + timeout + 20 s if it hangs.
 #   --end     where the phone is left (default fastboot; recovery with --push,
 #             so the next --push test starts there)
+#   --flash   flash the shim to boot_a and make slot A active instead of a RAM
+#             boot, then stop: the phone boots iOS at power-on with no Mac.
+#             Back to testing: Power + Volume Down (fastboot); the next run
+#             sets slot B active again. ABL lowers slot A's retry count on each
+#             boot (nothing marks it successful), so after ~7 boots it falls
+#             back to slot B's recovery; a --flash run (or fastboot
+#             --set-active=a) resets it.
 #   BOOT-ARGS are added to the usual ones, e.g. bluegpu=3 bluereboot=recovery
 #
 # A userland test, start to finish (tools/bluerun/build.sh builds hello):
@@ -50,7 +57,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 quick=0 name=$(date +%Y%m%d-%H%M%S) grep=BLUELINE wait=
-pushes=() run= run_timeout=60 end_in=
+pushes=() run= run_timeout=60 end_in= flash=0
 while [ $# -gt 0 ]; do
 	case $1 in
 	--quick) quick=1; shift ;;
@@ -63,7 +70,8 @@ while [ $# -gt 0 ]; do
 	--run) run=$2; shift 2 ;;
 	--run-timeout) run_timeout=$2; shift 2 ;;
 	--end) end_in=$2; shift 2 ;;
-	-h|--help) sed -n '2,50p' "$0"; exit 0 ;;
+	--flash) flash=1; shift ;;
+	-h|--help) sed -n '2,56p' "$0"; exit 0 ;;
 	*) break ;;
 	esac
 done
@@ -171,6 +179,13 @@ for _ in $(seq 1 60); do limit 10 fastboot devices | grep -q fastboot && break; 
 if ! limit 10 fastboot devices | grep -q fastboot; then	# fastboot would otherwise wait forever, silently
 	say "phone not visible to fastboot after 60 s; if its screen shows fastboot, replug the USB cable (or hold Power + Volume Down)"
 	exit 1
+fi
+if [ "$flash" = 1 ]; then
+	say "flashing boot_a, slot A active"
+	{ limit 60 fastboot flash boot_a "$out/$name-shim.img" && limit 15 fastboot --set-active=a &&
+		limit 15 fastboot reboot; } > "$out/$name-fastboot.txt" 2>&1 || { cat "$out/$name-fastboot.txt"; exit 1; }
+	say "done: the phone boots iOS by itself (Power + Volume Down for fastboot)"
+	exit 0
 fi
 limit 15 fastboot --set-active=b > "$out/$name-slot.txt" 2>&1 || say "warning: set-active=b failed (see $out/$name-slot.txt)"
 say "RAM boot"

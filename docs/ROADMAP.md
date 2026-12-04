@@ -46,15 +46,19 @@ APSL into the XNU patch series with notices kept, GPL or no licence as reference
 | Boot-args > 607 bytes | Bergamota 1145 + mkpayload: overflow in `/chosen`, merged by the kernel | MIT | in daily use |
 | Widgets "Waiting..." | Bergamota `tools/bergamotanet/lsplug.m` + 1155/1157 (per-pid sandbox container path) | MIT | widgets render |
 
+## End-game (2026-12-04)
+
+A Pixel 3 that runs iOS 16 as a daily phone without the Mac: boots by itself, calls and texts on a SIM, mobile
+data, a day on battery, mic and camera good enough for calls and photos. Out of reach by design: Face ID,
+Apple Pay, NFC (no Secure Enclave / Secure Element). Done means each tracker row is either working or one of those.
+
 ## Order
 
-1. Overnight soak (100-min sk1 clean; the L23A test is moot: stock DT has one 3.3 V rail).
-2. Camera sensor frames in apps, then Photos.
-3. Thermals.
-4. 5 GHz, radio in the default boot.
-5. Cellular control plane.
-6. Bluetooth.
-7. Sensors (after QRTR/FastRPC nodes, below).
+1. Untethered boot: `daily.sh --flash` (sa1, 2026-12-04: iOS at power-on, no Mac). Left: slot retry count.
+2. Radio online (modem leaves OFFLINE), then a SIM: registration, SMS, calls' control plane.
+3. Sleep and battery (AOP floor).
+4. Microphone (SLIMbus + WCD934x TX).
+5. Camera polish (pink patch, scroll glitches, focus, video encode).
 
 ## Tooling
 
