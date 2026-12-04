@@ -2546,3 +2546,13 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
   IPIs 662 -> 122 a second). Not lower than the ~210 mA of 0213: the CPU time saved does not show in this rig's draw,
   which the AOP's missing system sleep sets. Whether pwr.sh's boots had the vsync loop before 0300 was not checked.
 
+
+## 2026-12-04: Wi-Fi in the daily boot (wifid job was missing)
+
+- bc1 (daily + `bluecell=1`): Settings could not turn Wi-Fi on. The radio scanned (16 networks), but no wifid:
+  `iosroot-tweaks.py` denies `wifi`, and only `launchd-wifid.plist` (phonetest's Wi-Fi boots) kept it. The daily
+  list `work/test/launchd-tid.plist` never had it.
+- Fix: com.apple.wifid's job (from `tools/launchd-build.py OUT com.apple.wifid`) added to launchd-tid.plist, 492
+  daemons (backup `.bak-wifid`). The ADT already has the `wlan` node its `_LimitLoadToDeviceTree` needs.
+- bc2: wifid up 8 s after SpringBoard; after the first unlock the known network joined by itself (DHCP address,
+  router, default route on en0), and the screen locked by itself again.
