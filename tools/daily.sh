@@ -8,6 +8,7 @@ set -u
 cd "${0:A:h}/.."
 name=${1:?usage: tools/daily.sh NAME [BOOTARG...]}; shift
 pkill -f tools/usb-live.py
+cell=(bluecell=1); case " $* " in *" bluecell="*) cell=();; esac    # bluecell=0 given: no bridge
 caffeinate -i -t 7200 > /dev/null 2>&1 &
 tools/phonetest.sh --name "$name" \
 	--push work/test/inputs/bluemetal.procs:/usr/local/etc/bluemetal.procs \
@@ -81,7 +82,7 @@ tools/phonetest.sh --name "$name" \
 	--run /usr/local/bin/bluesh \
 	--run-timeout 7200 \
 	--grep 'BLUE SNS|SWEET MESA|SWEET AKS: Touch|sweetfpcd|fpcd|BKDM|biometrickitd|SWEET RPMB|BLUE PMEM|BLUE FPC|qseeprobe|BLUE BL|BLUE BT|BLUE BTBR|BLUE BTNUB|SWEET Sandbox|BLUE CAM: software|SWEET AKS: (load|save|create|system)|MKB_INIT|tears|Kernel doesn|BLUEVT|BLUE CAM: stream|BLUEGPU UAPI: pool|BLUE CAM: dev|rpool|rmtfs|SND|DRAM|panic|memsize|SWEET MOTION' \
-	blueapps=1 sweetusb=2 bluepasscode=2 bluewifi=6 bluewifi_step=4 bluewifi_watch=0 bluecell=1 bluepmem=1 sweettouchid=1 "$@" > "work/test/$name.log" 2>&1 &
+	blueapps=1 sweetusb=2 bluepasscode=2 bluewifi=6 bluewifi_step=4 bluewifi_watch=0 "${cell[@]}" bluepmem=1 sweettouchid=1 "$@" > "work/test/$name.log" 2>&1 &
 until grep -q "] RAM boot" "work/test/$name.log" 2>/dev/null; do sleep 5; done
 tools/bluesh.py wait 600 || exit 1
 tools/usb-live.py "work/test/$name-live.txt" --secs 7100 --stamp > /dev/null 2>&1 &
