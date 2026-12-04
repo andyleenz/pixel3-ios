@@ -2523,8 +2523,10 @@ Four wakes a boot (`wakesnap`), clock/date present per wake:
 | ls4: no bridge, no lskdd | 103 (one sample) | 43 | kernel_task 93 % in that sample |
 | ls5: `bluecell=1`, no lskdd, no vmd | 16-21 | 0 | top: kernel_task 6 %, SpringBoard 2 % |
 
-- Next: `bluecell=1` into the daily boot once a Wi-Fi join and Safari are checked with it (needs the phone unlocked:
-  known networks are unavailable before the first unlock), and the screen still locks by itself.
+- Correction (bc1, 2026-12-04): with `bluecell=1` CommCenter never starts, so "0 crashes" is no fix. phonetest adds the
+  D22 `/baseband` node for the bridge (`mkadt.py --baseband`), launchd then skips `CommCenter-noncellular`
+  (`_LimitLoadFromDeviceTree baseband`), and the cellular job is not in the daily list (ls5, bc1, bc2: 0 execs).
+  vmd likely spun on the missing CommCenter. `bluecell=1` stays out of the daily boot.
 
 ## 2026-12-04: kernel_task's ~0.9 core at idle: the vsync timer armed in the past (0300)
 
