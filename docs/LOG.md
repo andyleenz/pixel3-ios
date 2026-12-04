@@ -2631,3 +2631,12 @@ target, i.e. corrupted memory or a stale page, not seen again. Overnight run def
 - bluetoothd logged "connection handle 0x0000 is invalid, ignoring ACL packet" for the WCN3990's own debug log, which
   comes as ACL on handle 0x2EDC (Linux hci_qca's QCA_DEBUG_HANDLE). btup now drops those (counted in its stats).
 - Note: btup's launchd job is LaunchOnlyOnce; after a kill, `btup --restart` brings the bridge back.
+
+## 2026-12-04: Wallet passes (wl1)
+
+- Apple Pay stays out: provisioning needs Apple-attested Secure Enclave / Secure Element keys this phone cannot have.
+  Passes (boarding passes, tickets, coupons) need neither.
+- `tools/bluerun/passadd` (PassKit, Wallet's `com.apple.passes.add-silently` entitlement): `PKPass initWithData`
+  accepted Chromium's test pass (`ios/web/test/data/testpass.pkpass`, BSD; Apple WWDR chain, signed 2013, cert long
+  expired), `addPasses` -> status 0, stored in Passes/Cards. Wallet shows it with its PDF417 barcode
+  ([screenshot](screenshots/2026-12-04-wallet-pass.png)).
