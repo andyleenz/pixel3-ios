@@ -2677,3 +2677,8 @@ target, i.e. corrupted memory or a stale page, not seen again. Overnight run def
   PDC's announcement goes unanswered; 0303 repeats the platform one last.) Fits CM in PWROFF: policyman takes
   the device config (SIMs, RATs) from the platform MBN. One Linux SDM845 report describes the same: modem
   stays offline while its PDC configs are zero.
+- cell24 (0303 + GET_CONFIG_INFO per listed config): platform configs `SS-LA-SDM845` (v0x8000002) and
+  `SR_DSDS-LA-7+7_mode-SDM845` (v0x8000906), the two in the phone's `mcfg_hw/mbn_hw.txt`; software configs are
+  carrier MBNs (Visible, Google Fi USCC/Sprint/TMO, Bell, Telus, PTCRB, TestSIM, ...). Next: select + activate a
+  platform config over PDC, as I believe QTI's qcril does on Android each boot (needs the owner's OK: EFS state, though our rmtfs
+  drops every modem write).
