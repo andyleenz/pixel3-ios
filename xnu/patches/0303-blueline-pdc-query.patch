@@ -1,0 +1,87 @@
+blueline: bluepdc=1 asks the modem's QMI PDC (service 0x24) for the selected and listed platform and software
+configs (read only), to see whether CM stays in PWROFF for want of an active config (0302: cell21). Answers are
+logged in hex as "BLUELINE DIAG: pdc".
+
+--- a/bsd/dev/blueline_wifi.c
++++ b/bsd/dev/blueline_wifi.c
+@@ -967,6 +967,7 @@
+ static void qrtr_rx(const uint8_t *d, uint32_t n);
+ static void diag_new_server(uint32_t service, uint32_t word, uint32_t node, uint32_t port);	/* 0244 */
+ static void gnss_new_server(uint32_t service, uint32_t node, uint32_t port);	/* 0266 */
++static void pdc_new_server(uint32_t service, uint32_t node, uint32_t port);	/* 0303 */
+ 
+ static bool
+ glink_init(void)
+@@ -1434,6 +1435,7 @@
+ 		coachz_baseband_new_server(w[1], w[2], w[3], w[4]);	/* 0238 (does nothing without bluecell) */
+ 		diag_new_server(w[1], w[2], w[3], w[4]);	/* 0244 */
+ 		gnss_new_server(w[1], w[3], w[4]);	/* 0266 */
++		pdc_new_server(w[1], w[3], w[4]);	/* 0303 */
+ 		break;
+ 	case Q_DEL_SERVER:
+ 		coachz_baseband_del_server(w[1], w[3], w[4]);
+@@ -3045,8 +3047,53 @@
+ 	memcpy(b + 3, v, len);
+ 	return 3u + len;
+ }
++
++/*
++ * 0303 (boot-arg bluepdc=1): read-only QMI PDC (service 0x24) queries, to see whether the modem has an active
++ * platform (0) and software (1) config: GET_SELECTED_CONFIG and LIST_CONFIGS for each (libqmi qmi-service-pdc.json).
++ * Answers come as a response plus an indication of the same id; both are logged in hex ("BLUELINE DIAG: pdc").
++ */
++#define PDC_SERVICE		0x24u
++#define PDC_PORT		0x32u
++#define PDC_GET_SELECTED	0x22u
++#define PDC_LIST_CONFIGS	0x24u
+ 
+ static void
++pdc_new_server(uint32_t service, uint32_t node, uint32_t port)
++{
++	uint32_t on = 0;
++	static uint16_t txn;
++
++	if (service != PDC_SERVICE || node == QRTR_NODE_APPS) {
++		return;
++	}
++	(void)PE_parse_boot_argn("bluepdc", &on, sizeof(on));
++	if (!on) {
++		return;
++	}
++	for (uint32_t type = 0; type < 2; type++) {
++		/* GET_SELECTED_CONFIG: 0x01 config type (u32), 0x10 token (u32) */
++		uint8_t g[21] = { QMI_REQUEST, 0, 0, PDC_GET_SELECTED, 0, 14, 0, 0x01, 4, 0, 0, 0, 0, 0, 0x10, 4, 0, 0, 0, 0, 0 };
++		/* LIST_CONFIGS: 0x10 token (u32), 0x11 config type (u32) */
++		uint8_t l[21] = { QMI_REQUEST, 0, 0, PDC_LIST_CONFIGS, 0, 14, 0, 0x10, 4, 0, 0, 0, 0, 0, 0x11, 4, 0, 0, 0, 0, 0 };
++		uint32_t tok = 0x100u + type;
++
++		memcpy(g + 10, &type, 4);
++		memcpy(g + 17, &tok, 4);
++		txn++;
++		memcpy(g + 1, &txn, 2);
++		(void)qrtr_send(Q_DATA, PDC_PORT, node, port, g, sizeof(g));
++		tok = 0x200u + type;
++		memcpy(l + 10, &tok, 4);
++		memcpy(l + 17, &type, 4);
++		txn++;
++		memcpy(l + 1, &txn, 2);
++		(void)qrtr_send(Q_DATA, PDC_PORT, node, port, l, sizeof(l));
++	}
++	printf("BLUELINE DIAG: pdc: > get selected + list configs, platform and software, to %u:%#x\n", node, port);
++}
++
++static void
+ gnss_new_server(uint32_t service, uint32_t node, uint32_t port)
+ {
+ 	int on = 0;
+@@ -3291,6 +3338,10 @@
+ 		gnss_data(h, d, n);
+ 		return;
+ 	}
++	if (h->dst_port == PDC_PORT) {	/* 0303 */
++		diag_hex("pdc", d, n);
++		return;
++	}
+ 	if (h->dst_port == DMS_PORT) {	/* 0268 */
+ 		gnss_dms_data(d, n);
+ 		return;
