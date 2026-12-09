@@ -2671,3 +2671,9 @@ target, i.e. corrupted memory or a stale page, not seen again. Overnight run def
 - cell20 (`bluediag=49`): its answers left the 4 MB ring before the log was pulled (session ran 30 min). The
   USB link died ~1 min after SpringBoard: the phone's USB TX count froze at 617 frames while RX kept counting;
   iOS kept running (no panic). Not seen in cell21.
+- 0303 (`bluepdc=1`, read only): QMI PDC (service 0x24) GET_SELECTED_CONFIG and LIST_CONFIGS for platform (0)
+  and software (1). cell22-23: the modem holds 2 platform and 25 software configs, but **no config of either type
+  is selected**: every GET_SELECTED indication carries error 0x10 (NOT_PROVISIONED). (The first request after
+  PDC's announcement goes unanswered; 0303 repeats the platform one last.) Fits CM in PWROFF: policyman takes
+  the device config (SIMs, RATs) from the platform MBN. One Linux SDM845 report describes the same: modem
+  stays offline while its PDC configs are zero.

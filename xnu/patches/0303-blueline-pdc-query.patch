@@ -20,10 +20,11 @@ logged in hex as "BLUELINE DIAG: pdc".
  		break;
  	case Q_DEL_SERVER:
  		coachz_baseband_del_server(w[1], w[3], w[4]);
-@@ -3045,8 +3047,53 @@
+@@ -3044,6 +3046,58 @@
+ 	memcpy(b + 1, &len, 2);
  	memcpy(b + 3, v, len);
  	return 3u + len;
- }
++}
 +
 +/*
 + * 0303 (boot-arg bluepdc=1): read-only QMI PDC (service 0x24) queries, to see whether the modem has an active
@@ -34,8 +35,8 @@ logged in hex as "BLUELINE DIAG: pdc".
 +#define PDC_PORT		0x32u
 +#define PDC_GET_SELECTED	0x22u
 +#define PDC_LIST_CONFIGS	0x24u
- 
- static void
++
++static void
 +pdc_new_server(uint32_t service, uint32_t node, uint32_t port)
 +{
 +	uint32_t on = 0;
@@ -67,21 +68,25 @@ logged in hex as "BLUELINE DIAG: pdc".
 +		memcpy(l + 1, &txn, 2);
 +		(void)qrtr_send(Q_DATA, PDC_PORT, node, port, l, sizeof(l));
 +	}
-+	printf("BLUELINE DIAG: pdc: > get selected + list configs, platform and software, to %u:%#x\n", node, port);
-+}
++	{	/* the first request after the announcement went unanswered (cell22): ask for the platform one again, last */
++		uint8_t g[21] = { QMI_REQUEST, 0, 0, PDC_GET_SELECTED, 0, 14, 0, 0x01, 4, 0, 0, 0, 0, 0, 0x10, 4, 0, 0x01, 0x03, 0, 0 };
 +
-+static void
- gnss_new_server(uint32_t service, uint32_t node, uint32_t port)
- {
- 	int on = 0;
-@@ -3291,6 +3338,10 @@
- 		gnss_data(h, d, n);
- 		return;
++		txn++;
++		memcpy(g + 1, &txn, 2);
++		(void)qrtr_send(Q_DATA, PDC_PORT, node, port, g, sizeof(g));
++	}
++	printf("BLUELINE DIAG: pdc: > get selected + list configs, platform and software, to %u:%#x\n", node, port);
+ }
+ 
+ static void
+@@ -3289,6 +3343,10 @@
  	}
-+	if (h->dst_port == PDC_PORT) {	/* 0303 */
-+		diag_hex("pdc", d, n);
+ 	if (h->dst_port == GNSS_PORT) {	/* 0266 */
+ 		gnss_data(h, d, n);
 +		return;
 +	}
- 	if (h->dst_port == DMS_PORT) {	/* 0268 */
- 		gnss_dms_data(d, n);
++	if (h->dst_port == PDC_PORT) {	/* 0303 */
++		diag_hex("pdc", d, n);
  		return;
+ 	}
+ 	if (h->dst_port == DMS_PORT) {	/* 0268 */
