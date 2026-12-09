@@ -2682,3 +2682,14 @@ target, i.e. corrupted memory or a stale page, not seen again. Overnight run def
   carrier MBNs (Visible, Google Fi USCC/Sprint/TMO, Bell, Telus, PTCRB, TestSIM, ...). Next: select + activate a
   platform config over PDC, as I believe QTI's qcril does on Android each boot (needs the owner's OK: EFS state, though our rmtfs
   drops every modem write).
+- Review (second model) of a PDC select + activate: safe under the rules (rmtfs drops every write; TFTP `/readwrite`
+  WRQs go to RAM; no other modem write path), but pointless: platform activation resets the modem, which then
+  rereads flash EFS, and our kernel cannot reload it anyway. Crosshatch's `init.radio.sh` / `device.mk` show no
+  AP-side platform MBN selection; Android's selection would be in the EFS we read. Not sent.
+- cell25 (0303: GET_SELECTED again 90 s and 180 s in, plus GET_DEFAULT_CONFIG_INFO): still NOT_PROVISIONED for
+  both types (not timing); defaults are `SS-LA-SDM845` (platform) and `SW_DEFAULT` (software). Open: the same
+  queries on this phone under Android, the control that decides whether "nothing selected" is normal here.
+- 0304 (from the same review): UFS writes only to the root LUN. `sweet_ufs_read_lun` (rmtfs, LUN 5) switches
+  `su.lun` under the mutex and the emergency log flush writes without it, so a panic mid-read could have aimed a
+  WRITE(10) at LUN 5 with userdata LBAs. `ufs_write_blocks` now refuses unless `su.lun` is the root LUN and no
+  W-LUN override is set; the emergency flush resets both. cell25: the log flush still works.

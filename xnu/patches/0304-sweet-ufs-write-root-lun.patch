@@ -1,0 +1,46 @@
+sweet: UFS writes only to the root LUN. ufs_write_blocks bounds-checks LBAs against the root partition but
+not the LUN: sweet_ufs_read_lun (rmtfs, LUN 5) and RPMB switch su.lun / ufs_lun_ovr under the mutex, and
+sweet_log_flush_emergency writes without it, so a panic during such a read could send WRITE(10) to LUN 5 at
+userdata LBAs. Writes now need su.lun == the root LUN and no override, and the emergency flush resets both
+first. Found in a review.
+
+--- a/bsd/dev/sweet_ufs.c
++++ b/bsd/dev/sweet_ufs.c
+@@ -251,6 +251,7 @@
+ static int ufs_scsi_cmd(const uint8_t *cdb, unsigned cdb_len, uint32_t len, bool write);
+ /* 0275 (ios-redfin 1191): LUN override for the RPMB W-LUN, SCSI status + autosense of the last command */
+ static uint8_t ufs_lun_ovr;             /* nonzero: UPIU LUN of the next commands (0xC4 = RPMB W-LUN) */
++static uint8_t ufs_root_lun = 0xff;     /* 0304: the LUN holding the root partition, set once at attach */
+ static bool ufs_quiet;                  /* no "failed" line (RPMB: CHECK CONDITION is an answer, not an error) */
+ static uint8_t ufs_last_status;         /* SCSI status of the last command, 0xff = none (OCS error, timeout) */
+ static uint8_t ufs_last_sense[18];
+@@ -380,7 +381,8 @@
+ static int
+ ufs_write_blocks(uint64_t lba, uint32_t count)
+ {
+-	if (!su.writable || !su.nblocks || count == 0 || count > BOUNCE_SIZE / UFS_BLOCK ||
++	/* 0304: the bounds below are LBAs of the root LUN; refuse while another LUN or a W-LUN is addressed */
++	if (!su.writable || !su.nblocks || su.lun != ufs_root_lun || ufs_lun_ovr || count == 0 || count > BOUNCE_SIZE / UFS_BLOCK ||
+ 	    lba < su.first_block || lba - su.first_block >= su.nblocks ||
+ 	    count > su.nblocks - (lba - su.first_block) || lba + count - 1 > UINT32_MAX) {
+ 		printf("SWEET UFS: refusing write of %u blocks at 0x%llx\n", count, lba);
+@@ -1156,6 +1158,9 @@
+ 	}
+ 	if (!error) {
+ 		error = ufs_find_partition(want);
++	}
++	if (!error) {
++		ufs_root_lun = su.lun;
+ 	}
+ 	lck_mtx_unlock(&sweet_ufs_lock);
+ 	if (error) {
+@@ -1445,6 +1450,9 @@
+ 			ufs_wr(REG_UTRLCLR, ~1u);
+ 		}
+ 	}
++	/* 0304: no mutex here, so another CPU may have been inside sweet_ufs_read_lun (LUN 5) or an RPMB exchange */
++	su.lun = ufs_root_lun;
++	ufs_lun_ovr = 0;
+ 	return sweet_log_write_locked();
+ }
+ 

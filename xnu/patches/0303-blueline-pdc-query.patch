@@ -1,19 +1,21 @@
 blueline: bluepdc=1 asks the modem's QMI PDC (service 0x24) for the selected and listed platform and software
-configs, and GET_CONFIG_INFO for every listed config (all read only), to see whether CM stays in PWROFF for want
-of an active config (0302: cell21). Answers are logged in hex as "BLUELINE DIAG: pdc".
+configs, GET_CONFIG_INFO for every listed config, and 90 s and 180 s later GET_SELECTED and
+GET_DEFAULT_CONFIG_INFO again (all read only), to see whether CM stays in PWROFF for want of an active config
+(0302: cell21). Answers are logged in hex as "BLUELINE DIAG: pdc".
 
 --- a/bsd/dev/blueline_wifi.c
 +++ b/bsd/dev/blueline_wifi.c
-@@ -967,6 +967,8 @@
+@@ -967,6 +967,9 @@
  static void qrtr_rx(const uint8_t *d, uint32_t n);
  static void diag_new_server(uint32_t service, uint32_t word, uint32_t node, uint32_t port);	/* 0244 */
  static void gnss_new_server(uint32_t service, uint32_t node, uint32_t port);	/* 0266 */
 +static void pdc_new_server(uint32_t service, uint32_t node, uint32_t port);	/* 0303 */
 +static void pdc_data(const struct qrtr_hdr *h, const uint8_t *d, uint32_t n);
++static void pdc_poll(uint32_t now_ms);
  
  static bool
  glink_init(void)
-@@ -1434,6 +1436,7 @@
+@@ -1434,6 +1437,7 @@
  		coachz_baseband_new_server(w[1], w[2], w[3], w[4]);	/* 0238 (does nothing without bluecell) */
  		diag_new_server(w[1], w[2], w[3], w[4]);	/* 0244 */
  		gnss_new_server(w[1], w[3], w[4]);	/* 0266 */
@@ -21,7 +23,7 @@ of an active config (0302: cell21). Answers are logged in hex as "BLUELINE DIAG:
  		break;
  	case Q_DEL_SERVER:
  		coachz_baseband_del_server(w[1], w[3], w[4]);
-@@ -3044,9 +3047,110 @@
+@@ -3044,9 +3048,152 @@
  	memcpy(b + 1, &len, 2);
  	memcpy(b + 3, v, len);
  	return 3u + len;
@@ -37,6 +39,45 @@ of an active config (0302: cell21). Answers are logged in hex as "BLUELINE DIAG:
 +#define PDC_GET_SELECTED	0x22u
 +#define PDC_LIST_CONFIGS	0x24u
 +
++static struct { uint32_t node, port, seen_ms, later; bool seen; } pdc;
++
++/*
++ * 90 s and 180 s after the first query (after the modem's MCFG load): GET_SELECTED and GET_DEFAULT_CONFIG_INFO
++ * (0x2a: TLV 0x01 config type, 0x10 token) for both types again.
++ */
++static void
++pdc_poll(uint32_t now_ms)
++{
++	static uint16_t txn = 0x200;
++
++	if (!pdc.seen) {
++		return;
++	}
++	if (!pdc.seen_ms) {
++		pdc.seen_ms = now_ms ? now_ms : 1;
++		return;
++	}
++	if (pdc.later >= 2 || now_ms - pdc.seen_ms < 90000u * (pdc.later + 1)) {
++		return;
++	}
++	pdc.later++;
++	for (uint32_t type = 0; type < 2; type++) {
++		uint8_t q[21] = { QMI_REQUEST, 0, 0, 0, 0, 14, 0, 0x01, 4, 0, 0, 0, 0, 0, 0x10, 4, 0, 0, 0, 0, 0 };
++		uint32_t tok;
++
++		memcpy(q + 10, &type, 4);
++		for (uint32_t k = 0; k < 2; k++) {
++			q[3] = k ? 0x2a : PDC_GET_SELECTED;
++			tok = (k ? 0x600u : 0x500u) + 0x10u * pdc.later + type;
++			memcpy(q + 17, &tok, 4);
++			txn++;
++			memcpy(q + 1, &txn, 2);
++			(void)qrtr_send(Q_DATA, PDC_PORT, pdc.node, pdc.port, q, sizeof(q));
++		}
++	}
++	printf("BLUELINE DIAG: pdc: > get selected + default config info again (%u)\n", pdc.later);
++}
++
 +static void
 +pdc_new_server(uint32_t service, uint32_t node, uint32_t port)
 +{
@@ -50,6 +91,9 @@ of an active config (0302: cell21). Answers are logged in hex as "BLUELINE DIAG:
 +	if (!on) {
 +		return;
 +	}
++	pdc.node = node;
++	pdc.port = port;
++	pdc.seen = true;
 +	for (uint32_t type = 0; type < 2; type++) {
 +		/* GET_SELECTED_CONFIG: 0x01 config type (u32), 0x10 token (u32) */
 +		uint8_t g[21] = { QMI_REQUEST, 0, 0, PDC_GET_SELECTED, 0, 14, 0, 0x01, 4, 0, 0, 0, 0, 0, 0x10, 4, 0, 0, 0, 0, 0 };
@@ -132,14 +176,22 @@ of an active config (0302: cell21). Answers are logged in hex as "BLUELINE DIAG:
  gnss_new_server(uint32_t service, uint32_t node, uint32_t port)
  {
  	int on = 0;
-@@ -3291,6 +3395,10 @@
- 		gnss_data(h, d, n);
- 		return;
+@@ -3289,6 +3436,10 @@
  	}
-+	if (h->dst_port == PDC_PORT) {	/* 0303 */
-+		pdc_data(h, d, n);
+ 	if (h->dst_port == GNSS_PORT) {	/* 0266 */
+ 		gnss_data(h, d, n);
 +		return;
 +	}
- 	if (h->dst_port == DMS_PORT) {	/* 0268 */
- 		gnss_dms_data(d, n);
++	if (h->dst_port == PDC_PORT) {	/* 0303 */
++		pdc_data(h, d, n);
  		return;
+ 	}
+ 	if (h->dst_port == DMS_PORT) {	/* 0268 */
+@@ -6292,6 +6443,7 @@
+ 			link_poll();
+ 			coachz_baseband_poll();
+ 			gnss_poll(ms_since(t0));	/* 0268 */
++			pdc_poll(ms_since(t0));	/* 0303 */
+ 			if (coachz_baseband_enabled() && ms_since(t0) / 1000u != bb_report_s && ms_since(t0) / 1000u % 30u == 0) {
+ 				bb_report_s = ms_since(t0) / 1000u;
+ 				coachz_baseband_report(bb_report_s);
