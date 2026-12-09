@@ -1,0 +1,92 @@
+blueline: bluebatt_track=1 keeps an on-battery summary while the cable is out: average, min and max gauge
+current over every sample and the RepCap drop, logged every 5 min and when the cable returns, so an
+untethered drain test leaves its result in the log ring.
+
+--- a/iokit/Kernel/arm/BlueBattery.cpp
++++ b/iokit/Kernel/arm/BlueBattery.cpp
+@@ -189,6 +189,15 @@
+ 	uint32_t maxRsense, maxErrors;
+ 	unsigned maxLastPercent;
+ 	bool maxLogged;
++
++	/* 0306 (bluebatt_track=1): on-battery summary, for untethered drain tests */
++	void track(const BlueBattReading *r, const BlueMaxReading *m);
++	bool trackOn, onBatt;
++	uint32_t trackN;
++	int64_t trackSumMA;
++	int trackMinMA, trackMaxMA;
++	uint64_t trackStart;
++	unsigned trackMah0, trackMahLast;
+ };
+ OSDefineMetaClassAndStructors(BlueBattery, IOPMPowerSource);
+ 
+@@ -497,6 +506,9 @@
+ 	}
+ 	if (!sane) {
+ 		return false;
++	}
++	if (trackOn) {
++		track(&r, useMax ? &m : NULL);
+ 	}
+ 	logged = true;
+ 	lastPercent = r.percent;
+@@ -509,7 +521,47 @@
+ 	return true;
+ }
+ 
++/*
++ * 0306: while the cable is out, average the gauge current over every sample and log a summary every 5 min and
++ * when the cable comes back (the line survives the log ring, unlike the early samples).
++ */
+ void
++BlueBattery::track(const BlueBattReading *r, const BlueMaxReading *m)
++{
++	bool out = !(r->usbin & PLUGIN_RT_STS_BIT);
++	uint64_t now = mach_absolute_time(), ns;
++
++	if (out && !onBatt) {
++		onBatt = true;
++		trackN = 0;
++		trackSumMA = 0;
++		trackMinMA = INT32_MAX;
++		trackMaxMA = INT32_MIN;
++		trackStart = now;
++		trackMah0 = m ? m->repMah : 0;
++		IOLog("BLUELINE BATTERY: on battery from %u%% (%u mAh)\n", r->percent, trackMah0);
++	}
++	if (out) {
++		trackN++;
++		trackSumMA += r->mA;
++		trackMinMA = r->mA < trackMinMA ? r->mA : trackMinMA;
++		trackMaxMA = r->mA > trackMaxMA ? r->mA : trackMaxMA;
++		trackMahLast = m ? m->repMah : 0;
++	}
++	if (!onBatt || (out && trackN % 10u != 0)) {
++		return;
++	}
++	absolutetime_to_nanoseconds(now - trackStart, &ns);
++	IOLog("BLUELINE BATTERY: on battery %llu min%s: avg %lld mA over %u samples (min %d, max %d), "
++	    "%u -> %u mAh, now %u%%\n", ns / (60ull * NSEC_PER_SEC), out ? "" : " (cable back in)",
++	    trackN ? trackSumMA / (int64_t)trackN : 0, trackN, trackMinMA, trackMaxMA, trackMah0, trackMahLast,
++	    r->percent);
++	if (!out) {
++		onBatt = false;
++	}
++}
++
++void
+ BlueBattery::armRefresh(void)
+ {
+ 	uint64_t deadline;
+@@ -735,6 +787,11 @@
+ 		int secs = 30, logs = 5, dryArg = 0;
+ 		(void)PE_parse_boot_argn("bluebatt_secs", &secs, sizeof(secs));
+ 		(void)PE_parse_boot_argn("bluebatt_log", &logs, sizeof(logs));
++		{
++			uint32_t t = 0;
++			(void)PE_parse_boot_argn("bluebatt_track", &t, sizeof(t));
++			trackOn = t != 0;
++		}
+ 		(void)PE_parse_boot_argn("bluebatt_dry", &dryArg, sizeof(dryArg));
+ 		refreshSecs = (uint32_t)(secs < 10 ? 10 : secs > 600 ? 600 : secs);
+ 		logCount = (uint32_t)(logs < 0 ? 0 : logs);
