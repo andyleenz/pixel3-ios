@@ -2658,3 +2658,16 @@ target, i.e. corrupted memory or a stale page, not seen again. Overnight run def
 - ABL lowers slot A's retry count each boot (nothing marks it successful; the GPT bit stays untouched, userdata-only
   rule): after ~7 boots it falls back to slot B's recovery. Another `--flash` run or `fastboot --set-active=a` resets it.
 - Seen by hand: the power-off slider's background is purple (a blur/backdrop material drawn wrong).
+
+## 2026-12-09: Why the radio stays offline: the modem's CM never powers up (0302; cell20-21)
+
+- 0302 (`bluediag & 16`): over DIAG CMD (which answers; DATA never does), CM_STATE_INFO (subsys 15 cmd 0, as
+  libqcdm) and NV_READ 453. `& 32` adds DIAG_CONTROL_F MODE_ONLINE_F.
+- cell21 (`bluediag=17`): the first two CM queries get DIAG error 0x13 (CM's handler not yet registered); the
+  third answers call_state 0, **oper_mode 0 (SYS_OPRT_MODE_PWROFF)**, system_mode -1 and every preference -1
+  (never loaded). NV 453 (FTM mode) is 0. So CM's phone object never ran its power-up: DMS reports that as
+  offline (mode 3) and refuses online with DEVICE_NOT_READY. Not an RF or FTM state. Open: what CM waits for
+  (policy manager / MCFG refresh completion / subscription init).
+- cell20 (`bluediag=49`): its answers left the 4 MB ring before the log was pulled (session ran 30 min). The
+  USB link died ~1 min after SpringBoard: the phone's USB TX count froze at 617 frames while RX kept counting;
+  iOS kept running (no panic). Not seen in cell21.
