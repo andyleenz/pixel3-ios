@@ -2693,3 +2693,11 @@ target, i.e. corrupted memory or a stale page, not seen again. Overnight run def
   `su.lun` under the mutex and the emergency log flush writes without it, so a panic mid-read could have aimed a
   WRITE(10) at LUN 5 with userdata LBAs. `ufs_write_blocks` now refuses unless `su.lun` is the root LUN and no
   W-LUN override is set; the emergency flush resets both. cell25: the log flush still works.
+- 0305 (`bluediag & 64`): the modem's EFS read over DIAG CMD (EFS2 subsys 0x13, read only; opcodes from QCSuper,
+  GPL, reference only; nothing under /nvm). cell26-27: `/policyman` holds `device_config.xml` (single SIM,
+  `num_sims 1, max_active 1, primary "C H G W L T"`, policy_ver 2025.1.3), `post.xml` (generic US post policy),
+  `rat_mask` and item links (`device_config`, `ue_mode`, `svc_mode`, `current_mcc`); no `carrier_policy.xml`.
+  `/mmode` has cmcall/cmmm/cmph/cmss; `/mcfg` lists no entries. Policyman has a sane device config, so "no PDC
+  selection" is likely not what holds CM in PWROFF. Log lines past ~300 characters get mixed in the ring
+  (0305 prints file data 100 bytes a line).
+- Next: the modem's F3 log (DATA still silent) for CM's own reason.

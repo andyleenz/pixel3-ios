@@ -1,0 +1,191 @@
+blueline: bluediag & 64 reads the modem's EFS over DIAG CMD, read only (subsys 0x13 EFS2: OPENDIR/READDIR of
+/policyman, /, /mcfg and /mmode; OPEN O_RDONLY + READ of policyman's device_config.xml and post.xml), to see what
+policyman has while CM stays in PWROFF (0302/0303). Opcodes and layouts from QCSuper (GPL, reference only).
+Nothing under /nvm is touched.
+
+--- a/bsd/dev/blueline_wifi.c
++++ b/bsd/dev/blueline_wifi.c
+@@ -1601,7 +1601,8 @@
+ 	bool on, masks_sent, cmd_seen, cmds_sent;
+ 	uint32_t lines, dropped, frames, node, port, cmd_node, cmd_port, features, registers;
+ 	uint32_t opts;	/* bluediag: 1 on, | 2 no masks/mode/buffering packets, | 4 no CMD commands, | 8 all-enabled masks,
+-			 * | 16 CM state + NV 453 queries, | 32 also DIAG_CONTROL online (0302) */
++			 * | 16 CM state + NV 453 queries, | 32 also DIAG_CONTROL online (0302),
++			 * | 64 read-only EFS2 listing and file reads (0305) */
+ 	uint32_t level;	/* bluediag_level: the F3 levels CNTL and CMD masks enable (0x1e; 0: CMD sends no 0x7d) */
+ } dg;
+ 
+@@ -1640,6 +1641,8 @@
+  * Commands to the modem's CMD server, raw (APPS_HDLC_ENCODE agreed): 0x7c EXT_BUILD_ID (proves the path), then
+  * 0x7d EXT_MSG_CONFIG 5, set all SSIDs' masks (u16 reserved, u32 mask), as fgsect/scat enables F3 messages.
+  */
++static void efs_start(void);	/* 0305 */
++
+ static void
+ diag_send_cmds(void)
+ {
+@@ -1671,6 +1674,7 @@
+ 		}
+ 		printf("BLUELINE DIAG: cmd: CM state, NV 453%s\n", (dg.opts & 32u) ? ", DIAG online, CM state" : "");
+ 	}
++	efs_start();	/* 0305 */
+ }
+ 
+ static void
+@@ -1835,8 +1839,140 @@
+ 		off += 8 + len;
+ 	}
+ }
++
++/*
++ * 0305 (bluediag & 64): read-only look into the modem's EFS over DIAG CMD (subsys 0x13 EFS2, as QCSuper's EFS
++ * shell; opcodes and layouts only, its code is GPL): list a few directories, then read a few policyman files.
++ * One request in flight; each answer sends the next. Never OPEN with anything but O_RDONLY, and nothing under
++ * /nvm (where the IMEI is).
++ */
++static const char *const efs_dirs[] = { "/policyman", "/", "/mcfg", "/mmode" };
++static const char *const efs_files[] = { "/policyman/device_config.xml", "/policyman/post.xml" };
++#define EFS_NDIRS	(sizeof(efs_dirs) / sizeof(efs_dirs[0]))
++#define EFS_NFILES	(sizeof(efs_files) / sizeof(efs_files[0]))
++#define EFS_CHUNK	512u
++static struct { bool started, done; uint32_t item, fd, seq, off, steps; } ef;
+ 
+ static void
++efs_send(uint16_t op, const void *args, uint32_t alen, const char *path)
++{
++	uint8_t b[4 + 16 + 64];
++	uint32_t pl = path ? (uint32_t)strlen(path) + 1u : 0;
++
++	if (alen > 16 || pl > 64 || ef.steps++ > 200) {
++		ef.done = true;
++		return;
++	}
++	b[0] = 0x4b;
++	b[1] = 0x13;
++	memcpy(b + 2, &op, 2);
++	memcpy(b + 4, args, alen);
++	if (pl) {
++		memcpy(b + 4 + alen, path, pl);
++	}
++	(void)qrtr_send(Q_DATA, DIAG_CMD_PORT, dg.cmd_node, dg.cmd_port, b, 4 + alen + pl);
++}
++
++/* The next request for item ef.item: directories first (OPENDIR), then files (OPEN read-only). */
++static void
++efs_next_item(void)
++{
++	if (ef.item < EFS_NDIRS) {
++		efs_send(11, NULL, 0, efs_dirs[ef.item]);	/* OPENDIR */
++	} else if (ef.item < EFS_NDIRS + EFS_NFILES) {
++		int32_t a[2] = { 0, 0 };	/* oflag O_RDONLY, mode */
++		efs_send(2, a, sizeof(a), efs_files[ef.item - EFS_NDIRS]);	/* OPEN */
++	} else {
++		ef.done = true;
++		printf("BLUELINE DIAG: efs: done\n");
++	}
++}
++
++static void
++efs_start(void)
++{
++	if (!(dg.opts & 64u) || ef.started) {
++		return;
++	}
++	ef.started = true;
++	efs_next_item();
++}
++
++static void
++efs_reply(const uint8_t *d, uint32_t n)
++{
++	uint16_t op;
++	const char *name = ef.item < EFS_NDIRS ? efs_dirs[ef.item] :
++	    ef.item < EFS_NDIRS + EFS_NFILES ? efs_files[ef.item - EFS_NDIRS] : "?";
++
++	if (ef.done || n < 4) {
++		return;
++	}
++	memcpy(&op, d + 2, 2);
++	if ((op == 11 || op == 2) && n >= 12) {	/* OPENDIR / OPEN: u32 fd, i32 errno */
++		int32_t err;
++		memcpy(&ef.fd, d + 4, 4);
++		memcpy(&err, d + 8, 4);
++		if (err) {
++			printf("BLUELINE DIAG: efs: %s: errno %d\n", name, err);
++			ef.item++;
++			efs_next_item();
++			return;
++		}
++		ef.seq = 1;
++		ef.off = 0;
++		if (op == 11) {
++			uint32_t a[2] = { ef.fd, ef.seq };
++			efs_send(12, a, sizeof(a), NULL);	/* READDIR */
++		} else {
++			uint32_t a[3] = { ef.fd, EFS_CHUNK, 0 };
++			efs_send(4, a, sizeof(a), NULL);	/* READ */
++		}
++	} else if (op == 12 && n >= 40) {	/* READDIR: fd, seqno, errno, type, mode, size, atime, mtime, ctime, name@40 */
++		int32_t v[7];
++		memcpy(v, d + 12, sizeof(v));
++		if (v[0] || n == 40 || d[40] == 0) {
++			if (v[0]) {
++				printf("BLUELINE DIAG: efs: %s: readdir errno %d\n", name, v[0]);
++			}
++			uint32_t a[1] = { ef.fd };
++			efs_send(13, a, sizeof(a), NULL);	/* CLOSEDIR */
++			return;
++		}
++		printf("BLUELINE DIAG: efs: %s: %.*s type %d mode %#o size %d\n", name, (int)MIN(n - 40, 80u),
++		    (const char *)(d + 40), v[1], v[2], v[3]);
++		uint32_t a[2] = { ef.fd, ++ef.seq };
++		efs_send(12, a, sizeof(a), NULL);
++	} else if (op == 4 && n >= 20) {	/* READ: fd, offset, bytes read, errno, data */
++		int32_t got, err;
++		memcpy(&got, d + 12, 4);
++		memcpy(&err, d + 16, 4);
++		if (err || got < 0) {
++			printf("BLUELINE DIAG: efs: %s: read errno %d\n", name, err);
++			got = 0;
++		}
++		got = (int32_t)MIN((uint32_t)got, n - 20u);
++		printf("BLUELINE DIAG: efs: %s @%u: %d bytes\n", name, ef.off, got);
++		for (int32_t k = 0; k < got; k += 100) {	/* log lines past ~300 characters get mixed up (cell26) */
++			diag_hex("efsdata", d + 20 + k, (uint32_t)MIN(100, got - k));
++		}
++		ef.off += (uint32_t)got;
++		if (got == (int32_t)EFS_CHUNK && ef.off < 64u * 1024u) {
++			uint32_t a[3] = { ef.fd, EFS_CHUNK, ef.off };
++			efs_send(4, a, sizeof(a), NULL);
++		} else {
++			uint32_t a[1] = { ef.fd };
++			efs_send(3, a, sizeof(a), NULL);	/* CLOSE */
++		}
++	} else if (op == 13 || op == 3) {	/* CLOSEDIR / CLOSE */
++		ef.item++;
++		efs_next_item();
++	} else {
++		diag_hex("efs?", d, n);
++	}
++}
++
++static void
+ diag_data(const uint8_t *d, uint32_t n)
+ {
+ 	uint16_t len;
+@@ -1852,7 +1988,14 @@
+ 			diag_hex("bad", d, n);
+ 			return;
+ 		}
+-		diag_hex("<", d + 4, len);
++		if (len >= 4 && d[4] == 0x4b && d[5] == 0x13) {	/* 0305 */
++			efs_reply(d + 4, len);
++		} else if (len >= 3 && d[4] == 0x13 && d[5] == 0x4b && d[6] == 0x13 && !ef.done) {
++			ef.started = false;	/* EFS2 not registered yet: start again with the next round of commands */
++			printf("BLUELINE DIAG: efs: not ready, retry later\n");
++		} else {
++			diag_hex("<", d + 4, len);
++		}
+ 		d += 5u + len;
+ 		n -= 5u + len;
+ 	}
