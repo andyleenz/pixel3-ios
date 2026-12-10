@@ -1,10 +1,34 @@
-blueline: bluebatt_track=1 keeps an on-battery summary while the cable is out: average, min and max gauge
-current over every sample and the RepCap drop, logged every 5 min and when the cable returns, so an
-untethered drain test leaves its result in the log ring.
+blueline: bluebatt_track=1 keeps an on-battery summary while the cable is out or the USB input is suspended
+(bluebatt_usb_off): average, min and max gauge current over every sample and the RepCap drop, logged every
+5 min and when the cable returns, so a drain test leaves its result in the log ring.
 
 --- a/iokit/Kernel/arm/BlueBattery.cpp
 +++ b/iokit/Kernel/arm/BlueBattery.cpp
-@@ -189,6 +189,15 @@
+@@ -68,6 +68,7 @@
+  */
+ #define PMI_USBIN_CMD_IL	0x1340u
+ static thread_call_t usbOffCall;
++static bool usbOffNow;	/* 0306: input suspended, so bluebatt_track counts the phone as on battery */
+ static void
+ usbOffEnd(__unused thread_call_param_t p0, __unused thread_call_param_t p1)
+ {
+@@ -75,6 +76,7 @@
+ 	int e = blueline_spmi_read_sid(2, PMI_USBIN_CMD_IL, &v, 1);
+ 	int w = e ? e : blueline_spmi_write_sid(2, PMI_USBIN_CMD_IL, (uint8_t)(v & ~1u));
+ 	(void)blueline_spmi_read_sid(2, PMI_USBIN_CMD_IL, &v, 1);
++	usbOffNow = false;
+ 	IOLog("BLUELINE BATTERY: USB input back on (err %d, CMD_IL now %#x)\n", w, v);
+ }
+ 
+@@ -93,6 +95,7 @@
+ 	int w = blueline_spmi_write_sid(2, PMI_USBIN_CMD_IL, (uint8_t)(v | 1u));
+ 	uint8_t now = 0;
+ 	(void)blueline_spmi_read_sid(2, PMI_USBIN_CMD_IL, &now, 1);
++	usbOffNow = (now & 1u) != 0;
+ 	IOLog("BLUELINE BATTERY: USB input suspended for %d s: on battery (err %d, CMD_IL %#x -> %#x)\n", secs, w, v, now);
+ 	uint64_t dl;
+ 	clock_interval_to_deadline((uint32_t)secs, NSEC_PER_SEC, &dl);
+@@ -189,6 +192,15 @@
  	uint32_t maxRsense, maxErrors;
  	unsigned maxLastPercent;
  	bool maxLogged;
@@ -20,7 +44,7 @@ untethered drain test leaves its result in the log ring.
  };
  OSDefineMetaClassAndStructors(BlueBattery, IOPMPowerSource);
  
-@@ -497,6 +506,9 @@
+@@ -497,6 +509,9 @@
  	}
  	if (!sane) {
  		return false;
@@ -30,18 +54,20 @@ untethered drain test leaves its result in the log ring.
  	}
  	logged = true;
  	lastPercent = r.percent;
-@@ -509,7 +521,47 @@
+@@ -507,6 +522,46 @@
+ 		publish(&r, useMax ? &m : NULL);
+ 	}
  	return true;
- }
- 
++}
++
 +/*
 + * 0306: while the cable is out, average the gauge current over every sample and log a summary every 5 min and
 + * when the cable comes back (the line survives the log ring, unlike the early samples).
 + */
- void
++void
 +BlueBattery::track(const BlueBattReading *r, const BlueMaxReading *m)
 +{
-+	bool out = !(r->usbin & PLUGIN_RT_STS_BIT);
++	bool out = !(r->usbin & PLUGIN_RT_STS_BIT) || usbOffNow;
 +	uint64_t now = mach_absolute_time(), ns;
 +
 +	if (out && !onBatt) {
@@ -72,13 +98,10 @@ untethered drain test leaves its result in the log ring.
 +	if (!out) {
 +		onBatt = false;
 +	}
-+}
-+
-+void
- BlueBattery::armRefresh(void)
- {
- 	uint64_t deadline;
-@@ -735,6 +787,11 @@
+ }
+ 
+ void
+@@ -735,6 +790,11 @@
  		int secs = 30, logs = 5, dryArg = 0;
  		(void)PE_parse_boot_argn("bluebatt_secs", &secs, sizeof(secs));
  		(void)PE_parse_boot_argn("bluebatt_log", &logs, sizeof(logs));
