@@ -2701,3 +2701,10 @@ target, i.e. corrupted memory or a stale page, not seen again. Overnight run def
   selection" is likely not what holds CM in PWROFF. Log lines past ~300 characters get mixed in the ring
   (0305 prints file data 100 bytes a line).
 - Next: the modem's F3 log (DATA still silent) for CM's own reason.
+
+## 2026-12-11: Hands-off battery tests (0306, 0307)
+
+- 0306 `bluebatt_track=1`: while the cable is out or the input is suspended (`bluebatt_usb_off`), a running average/min/max of gauge current and the RepCap drop, logged every 5 min and at the end.
+- 0307 `blueusb_off=S`: sweet_usb clears DCTL RUN_STOP S s after start (the host sees an unplug) and stops its 1 kHz event poll. For daily (`sweetusb=2`) boots; no reconnect, `bluereboot_delay` ends the run.
+- bat2 (`tools/pwr.sh --on 60 --off 1500`): screen off 25 min, input suspended: 212 mA median (p90 284), 204-207 mA at the end; timers 387/s, IPIs 762/s. pwr.sh boots without `sweetusb`: DCTL 0x10f00000, RUN_STOP clear, so USB was already off the bus. The ~200 mA floor is not USB: it is the SoC staying out of system sleep (AOSD/CXSD 0, see 0213).
+- Next: the suspend path (every RSC/DRV votes down so the AOP can enter CXSD), measured with pwr.sh.
