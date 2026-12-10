@@ -1,0 +1,29 @@
+sweet_usb: blueusb_off=S leaves the bus S seconds after USB starts (DCTL RUN_STOP cleared) and stops the
+1 kHz event poll, so a battery test can measure the phone with USB off the bus and no one at the cable.
+
+--- a/bsd/dev/sweet_usb.c
++++ b/bsd/dev/sweet_usb.c
+@@ -1233,8 +1233,22 @@
+ static void
+ ud_thread(void *arg __unused, wait_result_t wr __unused)
+ {
+-	uint32_t ticks = 0;
++	uint32_t ticks = 0, off_at = 0;
++
++	/*
++	 * 0307: blueusb_off=S drops off the bus S seconds in (RUN_STOP cleared: the host sees an unplug) and stops this
++	 * 1 kHz poll, for battery tests without a hand on the cable. No reconnect: bluereboot_delay ends the run.
++	 */
++	PE_parse_boot_argn("blueusb_off", &off_at, sizeof(off_at));
+ 	for (;;) {
++		if (off_at && ticks >= off_at * 1000u) {
++			printf("SWEET USB: blueusb_off: leaving the bus at %u s (rx %llu tx %llu frames)\n", off_at,
++			    ud.rx_frames, ud.tx_frames);
++			dwc_wr(DCTL, dwc_rd(DCTL) & ~DCTL_RUN_STOP);
++			for (;;) {
++				ud_sleep_ms(60000);
++			}
++		}
+ 		uint32_t count = dwc_rd(GEVNTCOUNT) & 0xffff;
+ 		if (count) {
+ 			ud_sync(UD_EVT, UD_EVT_SIZE);
